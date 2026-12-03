@@ -1,0 +1,130 @@
+"""Verzije rasporeda, smeštaji, pokretanja generisanja i evidencija izmena."""
+
+import datetime
+import enum
+
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import expression
+
+from app.db import Base
+from app.models.master import Room, User
+from app.models.semester import ClassSession, Semester
+from app.models.types import JSON_OBJECT_DEFAULT, JSONB, enum_column
+
+
+class ScheduleStatus(enum.Enum):
+    DRAFT = "draft"  # nacrt
+    FINAL = "final"  # konačna
+
+
+class ScheduleOrigin(enum.Enum):
+    GENERATED = "generated"  # generisana
+    MANUAL = "manual"  # ručna
+    COPY = "copy"  # kopija
+
+
+class GenerationStatus(enum.Enum):
+    QUEUED = "queued"  # na čekanju
+    RUNNING = "running"  # u toku
+    DONE = "done"  # završeno
+    FAILED = "failed"  # neuspelo
+    CANCELLED = "cancelled"  # prekinuto
+
+
+class ScheduleVersion(Base):
+    """Jedan kompletan predlog rasporeda za semestar."""
+
+    __tablename__ = "schedule_versions"
+    __table_args__ = (
+        # Najviše jedna konačna verzija po semestru.
+        Index(
+            "uq_schedule_versions_final_per_semester",
+            "semester_id",
+            unique=True,
+            postgresql_where=expression.text("status = 'final'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    semester_id: Mapped[int] = mapped_column(ForeignKey("semesters.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(255))
+    status: Mapped[ScheduleStatus] = mapped_column(
+        enum_column(ScheduleStatus), default=ScheduleStatus.DRAFT, server_default=ScheduleStatus.DRAFT.value
+    )
+    origin: Mapped[ScheduleOrigin] = mapped_column(enum_column(ScheduleOrigin))
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    semester: Mapped[Semester] = relationship()
+    creator: Mapped[User | None] = relationship()
+    placements: Mapped[list["Placement"]] = relationship(
+        back_populates="schedule_version", cascade="all, delete-orphan"
+    )
+
+
+class Placement(Base):
+    """Smeštaj: dodela časa u verziji rasporeda. Trajanje je osobina časa."""
+
+    __tablename__ = "placements"
+    __table_args__ = (
+        UniqueConstraint("schedule_version_id", "class_session_id"),
+        CheckConstraint("day BETWEEN 0 AND 6", name="day_range"),
+        CheckConstraint("start_slot >= 0", name="start_slot_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    schedule_version_id: Mapped[int] = mapped_column(ForeignKey("schedule_versions.id", ondelete="CASCADE"))
+    class_session_id: Mapped[int] = mapped_column(ForeignKey("class_sessions.id", ondelete="CASCADE"))
+    room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id"))
+    day: Mapped[int]  # 0 je ponedeljak
+    start_slot: Mapped[int]  # 0 je prvi slot u danu
+    locked: Mapped[bool] = mapped_column(default=False, server_default=expression.false())
+
+    schedule_version: Mapped[ScheduleVersion] = relationship(back_populates="placements")
+    class_session: Mapped[ClassSession] = relationship()
+    room: Mapped[Room] = relationship()
+
+
+class GenerationRun(Base):
+    """Jedan zahtev generatoru i njegov ishod."""
+
+    __tablename__ = "generation_runs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    semester_id: Mapped[int] = mapped_column(ForeignKey("semesters.id", ondelete="CASCADE"))
+    requested_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    status: Mapped[GenerationStatus] = mapped_column(
+        enum_column(GenerationStatus),
+        default=GenerationStatus.QUEUED,
+        server_default=GenerationStatus.QUEUED.value,
+    )
+    settings: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=JSON_OBJECT_DEFAULT)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Verzija koju je pokretanje napravilo, ako je uspelo.
+    schedule_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("schedule_versions.id", ondelete="SET NULL")
+    )
+
+    semester: Mapped[Semester] = relationship()
+    requester: Mapped[User | None] = relationship()
+    schedule_version: Mapped[ScheduleVersion | None] = relationship()
+
+
+class ChangeLog(Base):
+    """Evidencija izmena: ko je, kada i šta promenio."""
+
+    __tablename__ = "change_logs"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    at: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    entity: Mapped[str] = mapped_column(String(100))
+    entity_id: Mapped[int | None]
+    action: Mapped[str] = mapped_column(String(50))
+    details: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=JSON_OBJECT_DEFAULT)
+
+    user: Mapped[User | None] = relationship()
