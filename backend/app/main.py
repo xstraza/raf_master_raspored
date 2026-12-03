@@ -3,9 +3,11 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.api import router as api_router
 from app.db import get_session
 
 app = FastAPI(title="Raspored nastave")
+app.include_router(api_router)
 
 
 @app.get("/api/health")

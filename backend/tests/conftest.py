@@ -5,15 +5,23 @@ na početku pokretanja, i to migracijama, tako da se testiraju i same migracije.
 """
 
 from collections.abc import Iterator
+from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.db import get_session
+from app.importing.json_reader import read_allocation_json
+from app.importing.loader import load
+from app.main import app
+
+SAMPLE_FILE = Path(__file__).parent / "data" / "raspodela_primer.json"
 
 
 def alembic_config(database_url: str) -> Config:
@@ -54,3 +62,18 @@ def session(engine: Engine) -> Iterator[Session]:
         with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
             yield session
         transaction.rollback()
+
+
+@pytest.fixture
+def client(session: Session) -> Iterator[TestClient]:
+    """API klijent koji radi nad sesijom testa."""
+    app.dependency_overrides[get_session] = lambda: session
+    yield TestClient(app)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def imported(session: Session) -> Session:
+    """Baza u koju je uvezen izmišljeni primer raspodele."""
+    load(session, read_allocation_json(SAMPLE_FILE), "2026/27")
+    return session
