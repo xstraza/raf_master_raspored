@@ -8,4 +8,5 @@ RUN npm ci
 COPY . .
 
 EXPOSE 5173
-CMD ["npm", "run", "dev"]
+# --host i ovde, da server ostane dostupan i ako se podešavanje ponovo učita bez njega.
+CMD ["npm", "run", "dev", "--", "--host"]

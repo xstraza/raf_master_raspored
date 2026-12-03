@@ -30,7 +30,7 @@ Isti pojam se svuda zove isto: u ovom dokumentu, na dijagramima, u zadacima na t
 | Grupa studenata | `StudentGroup` | Grupa koja zajedno sluša nastavu, na primer 312. Ponovci na predmetu su takođe grupa. |
 | Raspodela | `Allocation` | Odluka fakulteta: nastavnik drži određeni tip nastave iz predmeta u zadatom broju termina. |
 | Tip nastave | `ClassType` | Predavanja ili vežbe. |
-| Čas | `Session` | Jedan nedeljni čas. Jedinica koju generator raspoređuje. |
+| Čas | `ClassSession` | Jedan nedeljni čas. Jedinica koju generator raspoređuje. |
 | Slot | `slot` | Jedan školski čas u mreži termina: počinje u XX:15 i traje do punog sata. |
 | Ograničenje | `Constraint` | Pravilo koje raspored treba da poštuje, tvrdo ili meko. |
 | Verzija rasporeda | `ScheduleVersion` | Jedan kompletan predlog rasporeda za semestar. |
@@ -182,15 +182,15 @@ erDiagram
     Semester ||--o{ Allocation : "ima"
     Teacher ||--o{ Allocation : "drži"
     Course ||--o{ Allocation : "za"
-    Allocation ||--|{ Session : "se razlaže na"
-    Teacher ||--o{ Session : "drži"
-    Session }o--o{ StudentGroup : "sluša"
+    Allocation ||--|{ ClassSession : "se razlaže na"
+    Teacher ||--o{ ClassSession : "drži"
+    ClassSession }o--o{ StudentGroup : "sluša"
     Semester ||--o{ Constraint : "ima"
     Semester ||--o{ ScheduleVersion : "ima"
     Semester ||--o{ GenerationRun : "ima"
     GenerationRun |o--o| ScheduleVersion : "pravi"
     ScheduleVersion ||--o{ Placement : "sadrži"
-    Session ||--o{ Placement : "smešten"
+    ClassSession ||--o{ Placement : "smešten"
     Room ||--o{ Placement : "u"
     User ||--o{ ScheduleVersion : "napravio"
     User ||--o{ GenerationRun : "pokrenuo"
@@ -213,7 +213,7 @@ erDiagram
     StudyProgram {
         int id PK
         string code
-        string name
+        string name "opciono"
     }
     Course {
         int id PK
@@ -260,7 +260,7 @@ erDiagram
         string class_type
         int session_count
     }
-    Session {
+    ClassSession {
         int id PK
         int allocation_id FK
         int teacher_id FK
@@ -289,7 +289,7 @@ erDiagram
     Placement {
         int id PK
         int schedule_version_id FK
-        int session_id FK
+        int class_session_id FK
         int room_id FK
         int day
         int start_slot
@@ -301,6 +301,8 @@ erDiagram
         int requested_by FK
         string status
         json settings
+        string error_message
+        datetime created_at
         datetime started_at
         datetime finished_at
         int schedule_version_id FK
@@ -317,6 +319,10 @@ erDiagram
 ```
 
 Napomene uz model:
+
+- **Nazivi u kodu.** Klasa za čas se zove `ClassSession`, da se ne bi mešala sa sesijom baze u SQLAlchemy biblioteci. Tabele imaju nazive u množini (`teachers`, `class_sessions`, `schedule_versions`), a veze više prema više imaju svoje tabele (`course_study_programs`, `class_session_student_groups`).
+- **Nabrojive vrednosti** se u bazi čuvaju kao tekst na engleskom: zvanje (`teacher`, `assistant`), deo godine (`winter`, `summer`), tip nastave (`lecture`, `exercise`), stanje verzije (`draft`, `final`), poreklo verzije (`generated`, `manual`, `copy`), stanje generisanja (`queued`, `running`, `done`, `failed`, `cancelled`).
+- **Pravila koja čuva sama baza:** semestar je jedinstven po školskoj godini i delu godine, čas traje 1 do 4 slota, čas ima najviše jedan smeštaj u jednoj verziji, semestar ima najviše jednu konačnu verziju. Brisanje semestra briše njegove grupe, raspodelu, časove, ograničenja i verzije, a matične podatke ne dira.
 
 - **Raspodela i čas su odvojeni.** Raspodela se čuva onako kako je uvezena. Svaka raspodela se razlaže na onoliko časova koliko ima termina. Čas ima svog nastavnika, koji se nasleđuje iz raspodele, pa pojedinačan čas može da preuzme druga osoba.
 - **Trajanje časa** dolazi iz nedeljnog fonda predmeta: fond predavanja za predavanja, fond vežbi za vežbe. Pretpostavka je da je fond izražen po jednom terminu.

@@ -1,0 +1,44 @@
+"""Modeli baze. Nazivi prate rečnik iz docs/specifikacija.md."""
+
+from app.models.master import Course, Room, StudyProgram, Teacher, TeacherTitle, User
+from app.models.schedule import (
+    ChangeLog,
+    GenerationRun,
+    GenerationStatus,
+    Placement,
+    ScheduleOrigin,
+    ScheduleStatus,
+    ScheduleVersion,
+)
+from app.models.semester import (
+    Allocation,
+    ClassSession,
+    ClassType,
+    Constraint,
+    Semester,
+    StudentGroup,
+    Term,
+)
+
+__all__ = [
+    "Allocation",
+    "ChangeLog",
+    "ClassSession",
+    "ClassType",
+    "Constraint",
+    "Course",
+    "GenerationRun",
+    "GenerationStatus",
+    "Placement",
+    "Room",
+    "ScheduleOrigin",
+    "ScheduleStatus",
+    "ScheduleVersion",
+    "Semester",
+    "StudentGroup",
+    "StudyProgram",
+    "Teacher",
+    "TeacherTitle",
+    "Term",
+    "User",
+]
