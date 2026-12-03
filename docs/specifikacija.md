@@ -60,6 +60,8 @@ Oznaka „prvi korak” stoji uz ono što ulazi u prvu isporuku.
 - Nedoslednosti u fajlu prijavljuju se kao upozorenja i ne prekidaju uvoz. Primer: broj dodeljenih termina vežbi razlikuje se od broja navedenog na predmetu. *Prvi korak.*
 - Svaki novi uvoz briše postojeće podatke i puni bazu iznova. Ponašanje pri ponovnom uvozu u bazu koja se koristi je otvoreno pitanje.
 - Vrednost „ponovci” u polju studijskog programa nije studijski program. Ponovci su studenti koji predmet nisu položili i slušaju ga ponovo naredne godine. Uvoz za takav predmet ne pravi studijski program, a ponovci se u sistemu vode kao grupa studenata.
+- Imena nastavnika su u fajlu velikim slovima. Uvoz ih upisuje sa velikim početnim slovom.
+- Fajl sa greškama se ne uvozi i postojeći podaci ostaju netaknuti. Greške su: nepoznat tip nastave ili zvanje, različiti podaci za istog nastavnika ili predmet, raspodela bez termina, čas koji ne bi trajao 1 do 4 slota.
 - Identifikatori iz izvornog sistema čuvaju se kao `external_id`, jer više različitih predmeta ima isti naziv.
 - Uvoz se sastoji od čitača formata i zajedničkog dela za proveru i upis. Novi format znači novi čitač.
 - Kasnije: uvoz kroz interfejs, i opšti CSV uvoz u kom korisnik bira koja kolona odgovara kom podatku.

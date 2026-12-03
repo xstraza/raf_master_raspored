@@ -61,7 +61,8 @@ class StudentGroup(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     semester_id: Mapped[int] = mapped_column(ForeignKey("semesters.id", ondelete="CASCADE"))
     study_program_id: Mapped[int | None] = mapped_column(ForeignKey("study_programs.id"))
-    name: Mapped[str] = mapped_column(String(50))
+    # Grupa ponovaca nosi naziv predmeta, pa naziv može biti dugačak.
+    name: Mapped[str] = mapped_column(String(300))
     study_year: Mapped[int | None]
     size: Mapped[int | None]
 

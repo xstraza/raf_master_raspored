@@ -31,6 +31,22 @@ Fajlovi sa stvarnim podacima sadrže lične podatke zaposlenih i ne čuvaju se u
 
 Bekend kontejner vidi ovaj direktorijum kao `/data`.
 
+### Uvoz raspodele
+
+Uvoz briše postojeće podatke (osim korisničkih naloga) i učitava fajl. Predmete neparnih semestara studija stavlja u zimski, a parnih u letnji semestar zadate školske godine.
+
+```bash
+docker compose exec backend python -m app.importing /data/raspodela.json --academic-year 2026/27
+```
+
+Bez stvarnog fajla može da se uveze mali izmišljen primer iste strukture:
+
+```bash
+docker compose exec backend python -m app.importing tests/data/raspodela_primer.json --academic-year 2026/27
+```
+
+Komanda ispisuje šta je uvezla i upozorenja o nedoslednostima u fajlu. Ako fajl ima greške, ispisuje ih i ništa ne menja.
+
 ## Razvoj bez Dockera
 
 Bekend koristi [uv](https://docs.astral.sh/uv/) i Python 3.12:
