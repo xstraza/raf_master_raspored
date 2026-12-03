@@ -1,0 +1,69 @@
+"""Uvoz raspodele iz komandne linije.
+
+    python -m app.importing data/raspodela.json --academic-year 2026/27
+
+Briše postojeće podatke (osim korisničkih naloga) i učitava fajl.
+"""
+
+import argparse
+import re
+import sys
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from sqlalchemy.orm import Session
+
+from app.importing.data import ImportFileError
+from app.importing.json_reader import read_allocation_json
+from app.importing.loader import ImportReport, load
+from app.models import Term
+
+TERM_NAMES = {Term.WINTER: "zimski", Term.SUMMER: "letnji"}
+
+
+def academic_year(value: str) -> str:
+    if not re.fullmatch(r"\d{4}/\d{2}", value):
+        raise argparse.ArgumentTypeError("školska godina se piše kao 2026/27")
+    return value
+
+
+def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Session] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m app.importing", description="Uvoz raspodele nastave.")
+    parser.add_argument("path", type=Path, help="JSON fajl sa raspodelom")
+    parser.add_argument("--academic-year", type=academic_year, required=True, help="na primer 2026/27")
+    arguments = parser.parse_args(argv)
+
+    if session_factory is None:
+        from app.db import SessionLocal
+
+        session_factory = SessionLocal
+
+    try:
+        data = read_allocation_json(arguments.path)
+        with session_factory() as session:
+            report = load(session, data, arguments.academic_year)
+            session.commit()
+    except ImportFileError as error:
+        print("Uvoz nije uspeo. Ništa nije izmenjeno.", file=sys.stderr)
+        for message in error.errors:
+            print(f"  greška: {message}", file=sys.stderr)
+        return 1
+
+    print_report(report, arguments.academic_year)
+    return 0
+
+
+def print_report(report: ImportReport, year: str) -> None:
+    print(f"Uvezeno: {report.teachers} nastavnika, {report.study_programs} studijskih programa, "
+          f"{report.courses} predmeta.")
+    for term in Term:
+        print(f"  {year} {TERM_NAMES[term]}: {report.allocations[term]} raspodela, "
+              f"{report.class_sessions[term]} časova")
+    if report.warnings:
+        print(f"Upozorenja ({len(report.warnings)}):")
+        for message in report.warnings:
+            print(f"  {message}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
