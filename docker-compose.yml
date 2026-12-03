@@ -1,0 +1,45 @@
+# Razvojno okruženje: baza, bekend i frontend sa ponovnim učitavanjem pri izmeni koda.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: raspored
+      POSTGRES_PASSWORD: raspored
+      POSTGRES_DB: raspored
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U raspored -d raspored"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://raspored:raspored@db:5432/raspored
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+      - ./data:/data:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    environment:
+      API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  db-data:
