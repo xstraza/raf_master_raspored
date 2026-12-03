@@ -1,0 +1,30 @@
+import { NavLink, Outlet } from "react-router";
+
+import { s } from "./strings";
+
+const links = [
+  { to: "/", label: s.nav.home },
+  { to: "/nastavnici", label: s.nav.teachers },
+  { to: "/predmeti", label: s.nav.courses },
+  { to: "/raspodela", label: s.nav.allocations },
+];
+
+export default function Layout() {
+  return (
+    <>
+      <header className="top">
+        <span className="brand">{s.appTitle}</span>
+        <nav>
+          {links.map((link) => (
+            <NavLink key={link.to} to={link.to} end={link.to === "/"}>
+              {link.label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+      <main>
+        <Outlet />
+      </main>
+    </>
+  );
+}

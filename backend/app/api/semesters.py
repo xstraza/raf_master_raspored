@@ -1,0 +1,48 @@
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.api.schemas import AllocationOut, SemesterOut
+from app.db import get_session
+from app.models import Allocation, ClassSession, Course, Semester, Teacher, Term
+
+router = APIRouter(tags=["semestri"])
+
+
+@router.get("/semesters", response_model=list[SemesterOut])
+def list_semesters(session: Session = Depends(get_session)):
+    """Semestri, najnoviji prvi. U okviru godine zimski je pre letnjeg."""
+    semesters = session.scalars(select(Semester)).all()
+    return sorted(semesters, key=lambda s: (s.academic_year, s.term is Term.WINTER), reverse=True)
+
+
+@router.get("/semesters/{semester_id}/allocations", response_model=list[AllocationOut])
+def list_allocations(
+    semester_id: int,
+    teacher_id: int | None = None,
+    course_id: int | None = None,
+    session: Session = Depends(get_session),
+):
+    """Raspodela jednog semestra sa časovima, po predmetu pa po tipu nastave."""
+    if session.get(Semester, semester_id) is None:
+        raise HTTPException(status_code=404, detail="Semestar ne postoji.")
+
+    query = (
+        select(Allocation)
+        .join(Allocation.course)
+        .join(Allocation.teacher)
+        .where(Allocation.semester_id == semester_id)
+        .options(
+            selectinload(Allocation.teacher),
+            selectinload(Allocation.course).selectinload(Course.study_programs),
+            selectinload(Allocation.class_sessions).selectinload(ClassSession.teacher),
+            selectinload(Allocation.class_sessions).selectinload(ClassSession.student_groups),
+        )
+        # Predavanja pre vežbi: "lecture" je po abecedi posle "exercise", pa ide opadajuće.
+        .order_by(Course.name, Course.id, Allocation.class_type.desc(), Teacher.last_name, Allocation.id)
+    )
+    if teacher_id is not None:
+        query = query.where(Allocation.teacher_id == teacher_id)
+    if course_id is not None:
+        query = query.where(Allocation.course_id == course_id)
+    return session.scalars(query).all()

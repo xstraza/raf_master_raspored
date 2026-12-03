@@ -1,39 +1,23 @@
-import { useEffect, useState } from "react";
+import { BrowserRouter, Route, Routes } from "react-router";
 
-type Health = { status: string; database: string };
-
-type State =
-  | { kind: "loading" }
-  | { kind: "loaded"; health: Health }
-  | { kind: "unreachable" };
-
-function describe(state: State): string {
-  switch (state.kind) {
-    case "loading":
-      return "Provera u toku…";
-    case "unreachable":
-      return "Bekend nije dostupan.";
-    case "loaded":
-      return state.health.database === "ok"
-        ? "Bekend radi i povezan je sa bazom."
-        : "Bekend radi, ali baza nije dostupna.";
-  }
-}
+import Layout from "./Layout";
+import AllocationsPage from "./pages/AllocationsPage";
+import CoursesPage from "./pages/CoursesPage";
+import HomePage from "./pages/HomePage";
+import TeachersPage from "./pages/TeachersPage";
 
 export default function App() {
-  const [state, setState] = useState<State>({ kind: "loading" });
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((response) => response.json() as Promise<Health>)
-      .then((health) => setState({ kind: "loaded", health }))
-      .catch(() => setState({ kind: "unreachable" }));
-  }, []);
-
   return (
-    <main>
-      <h1>Raspored nastave</h1>
-      <p>{describe(state)}</p>
-    </main>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route index element={<HomePage />} />
+          <Route path="nastavnici" element={<TeachersPage />} />
+          <Route path="predmeti" element={<CoursesPage />} />
+          <Route path="raspodela" element={<AllocationsPage />} />
+          <Route path="*" element={<HomePage />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
   );
 }
