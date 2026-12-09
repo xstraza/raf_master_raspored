@@ -109,7 +109,9 @@ def optional_text(max_length: int, pattern: str | None = None):
 
 
 Email = optional_text(255, pattern=r"^[^@\s]+@[^@\s]+$")
+Count = Annotated[int, Field(ge=0)]
 Positive = Annotated[int, Field(ge=1)]
+StudySemester = Annotated[int, Field(ge=1, le=8)]
 
 
 class TeacherCreate(BaseModel):
@@ -155,3 +157,27 @@ class RoomCreate(RoomFields):
 class RoomUpdate(RoomFields):
     name: text(100) = None
     equipment: list[str] = None
+
+
+class CourseCreate(BaseModel):
+    name: text(255)
+    study_semester: StudySemester
+    lecture_hours: Count = 0
+    exercise_hours: Count = 0
+    practicum_hours: Count | None = None
+    mandatory: bool
+    lecture_sessions: Count = 0
+    exercise_sessions: Count = 0
+    study_program_ids: list[int] = []
+
+
+class CourseUpdate(BaseModel):
+    name: text(255) = None
+    study_semester: StudySemester = None
+    lecture_hours: Count = None
+    exercise_hours: Count = None
+    practicum_hours: Count | None = None
+    mandatory: bool = None
+    lecture_sessions: Count = None
+    exercise_sessions: Count = None
+    study_program_ids: list[int] = None

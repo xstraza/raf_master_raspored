@@ -5,6 +5,7 @@ from sqlalchemy import select
 
 from app.models import (
     ClassSession,
+    Course,
     Placement,
     Room,
     ScheduleOrigin,
@@ -19,6 +20,16 @@ from app.models import (
 pytestmark = pytest.mark.usefixtures("imported")
 
 NEW_TEACHER = {"first_name": "Nikola", "last_name": "Nikolic", "email": "nnikolic@example.edu", "title": "teacher"}
+NEW_COURSE = {
+    "name": "Operativni sistemi",
+    "study_semester": 3,
+    "lecture_hours": 2,
+    "exercise_hours": 2,
+    "practicum_hours": None,
+    "mandatory": True,
+    "lecture_sessions": 1,
+    "exercise_sessions": 2,
+}
 
 
 def semester_id(session, term: Term) -> int:
@@ -313,3 +324,109 @@ def test_room_with_placements_is_not_deleted(client, session):
 def test_unknown_room_is_not_found(client):
     assert client.patch("/api/rooms/999999", json={"name": "x"}).status_code == 404
     assert client.delete("/api/rooms/999999").json() == {"detail": "Učionica ne postoji."}
+
+
+# Predmeti
+
+
+def test_course_is_created_with_study_programs(client, session):
+    programs = [program_id(session, "RN"), program_id(session, "SI")]
+
+    response = client.post("/api/courses", json={**NEW_COURSE, "study_program_ids": programs})
+
+    assert response.status_code == 201
+    course = response.json()
+    assert sorted(p["code"] for p in course.pop("study_programs")) == ["RN", "SI"]
+    assert course == {"id": course["id"], **NEW_COURSE}
+
+
+def test_course_update_changes_only_sent_fields(client, session):
+    id = session.scalars(select(Course.id).where(Course.name == "Baze podataka")).one()
+
+    response = client.patch(f"/api/courses/{id}", json={"mandatory": False, "practicum_hours": 1})
+
+    assert response.status_code == 200
+    course = response.json()
+    assert (course["name"], course["mandatory"], course["practicum_hours"]) == ("Baze podataka", False, 1)
+    assert sorted(p["code"] for p in course["study_programs"]) == ["RI", "RN", "SI"]
+
+
+def test_course_study_programs_are_replaced(client, session):
+    id = session.scalars(select(Course.id).where(Course.name == "Baze podataka")).one()
+
+    changed = client.patch(f"/api/courses/{id}", json={"study_program_ids": [program_id(session, "S")]})
+    emptied = client.patch(f"/api/courses/{id}", json={"study_program_ids": []})
+
+    assert [p["code"] for p in changed.json()["study_programs"]] == ["S"]
+    assert emptied.json()["study_programs"] == []
+
+
+def test_course_update_keeps_external_id(client, session):
+    course = session.scalars(select(Course).where(Course.external_id == 10)).one()
+
+    client.patch(f"/api/courses/{course.id}", json={"name": "Novi naziv", "external_id": 999})
+
+    assert session.get(Course, course.id).external_id == 10
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"name": ""},
+        {"study_semester": 0},
+        {"study_semester": 9},
+        {"lecture_hours": -1},
+        {"exercise_hours": -1},
+        {"practicum_hours": -1},
+        {"lecture_sessions": -1},
+        {"exercise_sessions": -1},
+        {"mandatory": None},
+        {"study_program_ids": [999999]},
+    ],
+)
+def test_invalid_course_is_rejected(client, session, change):
+    id = session.scalars(select(Course.id).where(Course.name == "Baze podataka")).one()
+
+    assert client.post("/api/courses", json={**NEW_COURSE, **change}).status_code == 422
+    assert client.patch(f"/api/courses/{id}", json=change).status_code == 422
+
+
+def test_course_update_does_not_change_class_sessions(client, session):
+    id = session.scalars(select(Course.id).where(Course.name == "Baze podataka")).one()
+    allocations_url = f"/api/semesters/{semester_id(session, Term.SUMMER)}/allocations"
+    before = client.get(allocations_url).json()
+
+    response = client.patch(
+        f"/api/courses/{id}", json={"lecture_hours": 1, "exercise_hours": 4, "lecture_sessions": 5, "exercise_sessions": 0}
+    )
+
+    assert response.status_code == 200
+    after = client.get(allocations_url).json()
+    assert [a["session_count"] for a in after] == [a["session_count"] for a in before]
+    assert [a["class_sessions"] for a in after] == [a["class_sessions"] for a in before]
+
+
+def test_course_without_allocations_is_deleted_with_its_program_links(client, session):
+    programs = [program_id(session, "RN"), program_id(session, "SI")]
+    id = client.post("/api/courses", json={**NEW_COURSE, "study_program_ids": programs}).json()["id"]
+
+    assert client.delete(f"/api/courses/{id}").status_code == 204
+    assert "Operativni sistemi" not in [c["name"] for c in client.get("/api/courses").json()]
+    assert [p["code"] for p in client.get("/api/study-programs").json()] == ["RI", "RN", "S", "SI"]
+
+
+def test_course_with_allocations_is_not_deleted(client, session):
+    id = session.scalars(select(Course.id).where(Course.name == "Baze podataka")).one()
+
+    response = client.delete(f"/api/courses/{id}")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Predmet ne može da se obriše jer ima raspodele. Broj raspodela: 2.",
+        "can_confirm": False,
+    }
+
+
+def test_unknown_course_is_not_found(client):
+    assert client.patch("/api/courses/999999", json={"name": "x"}).status_code == 404
+    assert client.delete("/api/courses/999999").json() == {"detail": "Predmet ne postoji."}

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -11,6 +11,14 @@ from app.models.master import course_study_programs
 router = APIRouter(tags=["studijski programi"])
 
 NOT_FOUND = "Studijski program ne postoji."
+
+
+def programs_by_id(session: Session, ids: list[int]) -> list[StudyProgram]:
+    """Programi sa zadatim id-jevima. Nepoznat id je neispravan unos."""
+    programs = session.scalars(select(StudyProgram).where(StudyProgram.id.in_(ids))).all()
+    if len(programs) != len(set(ids)):
+        raise HTTPException(status_code=422, detail=NOT_FOUND)
+    return list(programs)
 
 
 def check_code_is_free(session: Session, code: str, except_id: int | None = None) -> None:
