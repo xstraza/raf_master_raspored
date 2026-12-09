@@ -77,6 +77,31 @@ export type Allocation = {
   class_sessions: ClassSession[];
 };
 
+export type Placement = {
+  id: number;
+  /** 0 je ponedeljak. */
+  day: number;
+  /** 0 je prvi slot u danu. */
+  start_slot: number;
+  duration_slots: number;
+  class_type: ClassType;
+  course: { id: number; name: string };
+  teacher: TeacherRef;
+  room: { id: number; name: string };
+  student_groups: { id: number; name: string }[];
+};
+
+/** Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje. */
+export type Schedule = {
+  days: number[];
+  /** Na primer "09:15:00". */
+  first_slot_start: string;
+  slots_per_day: number;
+  slot_minutes: number;
+  version: { id: number; name: string; status: "draft" | "final" } | null;
+  placements: Placement[];
+};
+
 export type Health = { status: string; database: string };
 
 type Params = Record<string, string | number | null | undefined>;
@@ -132,6 +157,7 @@ export const api = {
   semesters: () => get<Semester[]>("/api/semesters"),
   allocations: (semesterId: number, params: { teacher_id?: number | null; course_id?: number | null } = {}) =>
     get<Allocation[]>(`/api/semesters/${semesterId}/allocations`, params),
+  schedule: (semesterId: number) => get<Schedule>(`/api/semesters/${semesterId}/schedule`),
 
   createTeacher: (input: TeacherInput) => post<Teacher>("/api/teachers", input),
   updateTeacher: (id: number, input: TeacherInput) => patch<Teacher>(`/api/teachers/${id}`, input),

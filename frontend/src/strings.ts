@@ -9,6 +9,7 @@ export const s = {
     rooms: "Učionice",
     groups: "Grupe",
     allocations: "Raspodela",
+    schedule: "Raspored",
   },
   loading: "Učitavanje…",
   loadError: "Podaci nisu mogli da se učitaju.",
@@ -119,5 +120,14 @@ export const s = {
     classSession: (ordinal: number, slots: number) => `${ordinal}. čas · ${slots} č.`,
     summary: (allocations: number, sessions: number) => `Raspodela: ${allocations} · Časova: ${sessions}`,
     noSemesters: "Nema semestara. Prvo uvezite raspodelu.",
+  },
+  schedule: {
+    title: "Raspored",
+    viewBy: "Prikaz po",
+    modes: { grupa: "Grupa", nastavnik: "Nastavnik", ucionica: "Učionica" },
+    days: ["Ponedeljak", "Utorak", "Sreda", "Četvrtak", "Petak", "Subota", "Nedelja"],
+    noSchedule: "Semestar nema konačnu verziju rasporeda. Prvo uvezite raspored.",
+    summary: (version: string, semester: string, sessions: number) =>
+      `${version} · ${semester} · Časova nedeljno: ${sessions}`,
   },
 };

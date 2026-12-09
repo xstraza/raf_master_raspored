@@ -1,10 +1,11 @@
 """Oblik podataka koje API vraća i prima."""
 
+import datetime
 from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
 
-from app.models import ClassType, TeacherTitle, Term
+from app.models import ClassType, ScheduleStatus, TeacherTitle, Term
 
 
 class ApiModel(BaseModel):
@@ -85,6 +86,47 @@ class ClassSessionOut(ApiModel):
     duration_slots: int
     teacher: TeacherRef
     student_groups: list[StudentGroupRef]
+
+
+class RoomRef(ApiModel):
+    id: int
+    name: str
+
+
+class CourseName(ApiModel):
+    id: int
+    name: str
+
+
+class PlacementOut(ApiModel):
+    """Smeštaj sa svim što mreža rasporeda prikazuje za jedan čas."""
+
+    id: int
+    day: int
+    start_slot: int
+    duration_slots: int
+    class_type: ClassType
+    course: CourseName
+    teacher: TeacherRef
+    room: RoomRef
+    student_groups: list[StudentGroupRef]
+
+
+class ScheduleVersionOut(ApiModel):
+    id: int
+    name: str
+    status: ScheduleStatus
+
+
+class ScheduleOut(ApiModel):
+    """Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje."""
+
+    days: list[int]
+    first_slot_start: datetime.time
+    slots_per_day: int
+    slot_minutes: int
+    version: ScheduleVersionOut | None
+    placements: list[PlacementOut]
 
 
 class AllocationOut(ApiModel):
