@@ -38,7 +38,7 @@ class CourseOut(ApiModel):
     lecture_hours: int
     exercise_hours: int
     practicum_hours: int | None
-    mandatory: bool
+    mandatory: bool | None
     lecture_sessions: int
     exercise_sessions: int
     study_programs: list[StudyProgramOut]

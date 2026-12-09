@@ -21,7 +21,8 @@ export type Course = {
   lecture_hours: number;
   exercise_hours: number;
   practicum_hours: number | null;
-  mandatory: boolean;
+  /** Prazno kad izvor podataka ne kaže da li je predmet obavezan. */
+  mandatory: boolean | null;
   lecture_sessions: number;
   exercise_sessions: number;
   study_programs: StudyProgram[];

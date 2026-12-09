@@ -7,12 +7,17 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.importing.data import CourseData, ImportData, ImportFileError
+from app.importing.data import CourseData, ImportData, ImportFileError, SessionData
 from app.models import (
     Allocation,
     ClassSession,
     ClassType,
     Course,
+    Placement,
+    Room,
+    ScheduleOrigin,
+    ScheduleStatus,
+    ScheduleVersion,
     Semester,
     StudentGroup,
     StudyProgram,
@@ -23,6 +28,10 @@ from app.models import (
 
 MIN_DURATION_SLOTS = 1
 MAX_DURATION_SLOTS = 4
+# Mreža termina novog semestra: radni dani i broj slotova dnevno.
+DAYS = range(5)
+SLOTS_PER_DAY = 12
+DEFAULT_SCHEDULE_NAME = "Uvezeni raspored"
 
 CLASS_TYPE_NAMES = {ClassType.LECTURE: "predavanja", ClassType.EXERCISE: "vežbi"}
 
@@ -36,12 +45,20 @@ class ImportReport:
     courses: int = 0
     allocations: dict[Term, int] = field(default_factory=dict)
     class_sessions: dict[Term, int] = field(default_factory=dict)
+    rooms: int = 0
+    student_groups: int = 0
+    placements: int = 0
     warnings: list[str] = field(default_factory=list)
 
 
 def term_of(study_semester: int) -> Term:
     """Neparni semestri studija su u zimskom, parni u letnjem semestru."""
     return Term.WINTER if study_semester % 2 == 1 else Term.SUMMER
+
+
+def stored_id(external_id: int | None) -> int | None:
+    """Negativan broj je oznaka čitača za zapis bez identifikatora u izvoru."""
+    return external_id if external_id is not None and external_id > 0 else None
 
 
 def duration_slots(course: CourseData, class_type: ClassType) -> int:
@@ -66,7 +83,7 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
 
     teachers = {
         t.external_id: Teacher(
-            external_id=t.external_id,
+            external_id=stored_id(t.external_id),
             first_name=t.first_name,
             last_name=t.last_name,
             email=t.email,
@@ -77,7 +94,10 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
     session.add_all(teachers.values())
     report.teachers = len(teachers)
 
-    program_codes = sorted({code for c in data.courses for code in c.study_program_codes})
+    program_codes = sorted(
+        {code for c in data.courses for code in c.study_program_codes}
+        | {g.study_program_code for g in data.groups if g.study_program_code}
+    )
     programs = {code: StudyProgram(code=code) for code in program_codes}
     session.add_all(programs.values())
     report.study_programs = len(programs)
@@ -85,7 +105,7 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
     course_data = {c.external_id: c for c in data.courses}
     courses = {
         c.external_id: Course(
-            external_id=c.external_id,
+            external_id=stored_id(c.external_id),
             name=c.name,
             study_semester=c.study_semester,
             lecture_hours=c.lecture_hours,
@@ -101,40 +121,92 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
     session.add_all(courses.values())
     report.courses = len(courses)
 
+    def term_for(course: CourseData) -> Term:
+        return data.term or term_of(course.study_semester)
+
+    rooms = {r.name: Room(name=r.name, room_type=r.room_type) for r in data.rooms}
+    session.add_all(rooms.values())
+    report.rooms = len(rooms)
+
+    group_semester = semesters[data.term or Term.WINTER]
+    groups = {
+        g.name: StudentGroup(
+            semester=group_semester,
+            name=g.name,
+            study_program=programs[g.study_program_code] if g.study_program_code else None,
+            study_year=g.study_year,
+        )
+        for g in data.groups
+    }
+    session.add_all(groups.values())
+    report.student_groups = len(groups)
+
     # Ponovci se vode kao grupa studenata koja sluša sve časove tog predmeta.
     repeater_groups = {
-        c.external_id: StudentGroup(semester=semesters[term_of(c.study_semester)], name=f"{c.name} - ponovci")
+        c.external_id: StudentGroup(semester=semesters[term_for(c)], name=f"{c.name} - ponovci")
         for c in data.courses
         if c.for_repeaters
     }
 
     report.allocations = dict.fromkeys(Term, 0)
     report.class_sessions = dict.fromkeys(Term, 0)
+    placements: list[Placement] = []
     for a in data.allocations:
         course = course_data[a.course_external_id]
-        term = term_of(course.study_semester)
+        term = term_for(course)
         teacher = teachers[a.teacher_external_id]
-        groups = [repeater_groups[course.external_id]] if course.for_repeaters else []
-        allocation = Allocation(
-            external_id=a.external_id,
-            semester=semesters[term],
-            teacher=teacher,
-            course=courses[a.course_external_id],
-            class_type=a.class_type,
-            session_count=a.session_count,
-            class_sessions=[
+        repeaters = [repeater_groups[course.external_id]] if course.for_repeaters else []
+        if a.sessions is None:
+            class_sessions = [
                 ClassSession(
                     teacher=teacher,
                     ordinal=ordinal,
                     duration_slots=duration_slots(course, a.class_type),
-                    student_groups=list(groups),
+                    student_groups=list(repeaters),
                 )
                 for ordinal in range(1, a.session_count + 1)
-            ],
+            ]
+        else:
+            class_sessions = []
+            for ordinal, s in enumerate(a.sessions, start=1):
+                class_session = ClassSession(
+                    teacher=teacher,
+                    ordinal=ordinal,
+                    duration_slots=s.duration_slots,
+                    student_groups=repeaters + [groups[name] for name in dict.fromkeys(s.group_names)],
+                )
+                class_sessions.append(class_session)
+                placements.append(
+                    Placement(
+                        class_session=class_session, room=rooms[s.room_name], day=s.day, start_slot=s.start_slot
+                    )
+                )
+        session.add(
+            Allocation(
+                external_id=a.external_id,
+                semester=semesters[term],
+                teacher=teacher,
+                course=courses[a.course_external_id],
+                class_type=a.class_type,
+                session_count=len(class_sessions),
+                class_sessions=class_sessions,
+            )
         )
-        session.add(allocation)
         report.allocations[term] += 1
-        report.class_sessions[term] += a.session_count
+        report.class_sessions[term] += len(class_sessions)
+
+    if placements:
+        # Časovi sa terminom čine gotov raspored, pa nastaje njegova konačna verzija.
+        session.add(
+            ScheduleVersion(
+                semester=group_semester,
+                name=data.schedule_name or DEFAULT_SCHEDULE_NAME,
+                status=ScheduleStatus.FINAL,
+                origin=ScheduleOrigin.MANUAL,
+                placements=placements,
+            )
+        )
+    report.placements = len(placements)
 
     session.flush()
     return report
@@ -156,23 +228,46 @@ def _errors(data: ImportData) -> list[str]:
         if not 1 <= course.study_semester <= 8:
             errors.append(f"Predmet „{course.name}”: semestar {course.study_semester} nije između 1 i 8.")
 
+    room_names = {r.name for r in data.rooms}
+    group_names = {g.name for g in data.groups}
+
     for a in data.allocations:
-        where = f"Raspodela {a.external_id}"
+        where = "Raspodela" if a.external_id is None else f"Raspodela {a.external_id}"
         if a.teacher_external_id not in teacher_ids:
             errors.append(f"{where}: nastavnik {a.teacher_external_id} ne postoji.")
         course = courses.get(a.course_external_id)
         if course is None:
             errors.append(f"{where}: predmet {a.course_external_id} ne postoji.")
             continue
+        where = f"{where} („{course.name}”)"
         if a.session_count < 1:
-            errors.append(f"{where} („{course.name}”): broj termina mora biti bar 1.")
+            errors.append(f"{where}: broj termina mora biti bar 1.")
+        if a.sessions is not None:
+            errors.extend(f"{where}: {problem}" for s in a.sessions for problem in _session_problems(s, room_names, group_names))
+            continue
         slots = duration_slots(course, a.class_type)
         if not MIN_DURATION_SLOTS <= slots <= MAX_DURATION_SLOTS:
             errors.append(
-                f"{where} („{course.name}”): fond {CLASS_TYPE_NAMES[a.class_type]} je {slots}, "
+                f"{where}: fond {CLASS_TYPE_NAMES[a.class_type]} je {slots}, "
                 f"a čas mora da traje {MIN_DURATION_SLOTS} do {MAX_DURATION_SLOTS} časa."
             )
     return errors
+
+
+def _session_problems(s: SessionData, room_names: set[str], group_names: set[str]) -> list[str]:
+    problems = []
+    if s.room_name not in room_names:
+        problems.append(f"učionica „{s.room_name}” ne postoji.")
+    problems.extend(f"grupa „{name}” ne postoji." for name in s.group_names if name not in group_names)
+    if s.day not in DAYS:
+        problems.append(f"dan {s.day} nije radni dan.")
+    if not MIN_DURATION_SLOTS <= s.duration_slots <= MAX_DURATION_SLOTS:
+        problems.append(
+            f"čas traje {s.duration_slots}, a mora da traje {MIN_DURATION_SLOTS} do {MAX_DURATION_SLOTS} časa."
+        )
+    elif s.start_slot < 0 or s.start_slot + s.duration_slots > SLOTS_PER_DAY:
+        problems.append(f"termin izlazi iz mreže od {SLOTS_PER_DAY} slotova dnevno.")
+    return problems
 
 
 def _warnings(data: ImportData) -> list[str]:

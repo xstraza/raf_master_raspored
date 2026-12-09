@@ -1,8 +1,9 @@
 """Uvoz raspodele iz komandne linije.
 
-    python -m app.importing data/raspodela.json --academic-year 2026/27
+    python -m app.importing data/raspored.json --academic-year 2026/27
 
-Briše postojeće podatke (osim korisničkih naloga) i učitava fajl.
+Briše postojeće podatke (osim korisničkih naloga) i učitava fajl. Fajl je raspored
+sa časovima i terminima, ili samo raspodela nastave.
 """
 
 import argparse
@@ -14,8 +15,8 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from app.importing.data import ImportFileError
-from app.importing.json_reader import read_allocation_json
 from app.importing.loader import ImportReport, load
+from app.importing.schedule_reader import read_import_file
 from app.models import Term
 
 TERM_NAMES = {Term.WINTER: "zimski", Term.SUMMER: "letnji"}
@@ -29,7 +30,7 @@ def academic_year(value: str) -> str:
 
 def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Session] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.importing", description="Uvoz raspodele nastave.")
-    parser.add_argument("path", type=Path, help="JSON fajl sa raspodelom")
+    parser.add_argument("path", type=Path, help="JSON fajl sa rasporedom ili raspodelom")
     parser.add_argument("--academic-year", type=academic_year, required=True, help="na primer 2026/27")
     arguments = parser.parse_args(argv)
 
@@ -39,7 +40,7 @@ def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Sessio
         session_factory = SessionLocal
 
     try:
-        data = read_allocation_json(arguments.path)
+        data = read_import_file(arguments.path)
         with session_factory() as session:
             report = load(session, data, arguments.academic_year)
             session.commit()
@@ -59,6 +60,8 @@ def print_report(report: ImportReport, year: str) -> None:
     for term in Term:
         print(f"  {year} {TERM_NAMES[term]}: {report.allocations[term]} raspodela, "
               f"{report.class_sessions[term]} časova")
+    if report.placements:
+        print(f"Raspored: {report.placements} smeštaja, {report.rooms} učionica, {report.student_groups} grupa.")
     if report.warnings:
         print(f"Upozorenja ({len(report.warnings)}):")
         for message in report.warnings:

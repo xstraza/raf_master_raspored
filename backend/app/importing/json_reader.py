@@ -54,14 +54,22 @@ class RawRecord(BaseModel):
     session_count: int = Field(alias="sessionCount")
 
 
-def read_allocation_json(path: Path) -> ImportData:
-    """Čita fajl i vraća međuoblik. Baca ImportFileError ako fajl nije ispravan."""
+def read_json(path: Path):
+    """Čita JSON fajl. Baca ImportFileError ako fajl ne postoji ili nije ispravan JSON."""
     try:
-        content = json.loads(path.read_text(encoding="utf-8-sig"))
+        return json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         raise ImportFileError([f"Fajl ne postoji: {path}"]) from None
     except json.JSONDecodeError as error:
         raise ImportFileError([f"Fajl nije ispravan JSON: {error}"]) from None
+
+
+def read_allocation_json(path: Path) -> ImportData:
+    """Čita fajl i vraća međuoblik. Baca ImportFileError ako fajl nije ispravan."""
+    return parse_allocation(read_json(path))
+
+
+def parse_allocation(content) -> ImportData:
     if not isinstance(content, list):
         raise ImportFileError(["Očekivan je spisak zapisa o raspodeli."])
 
@@ -74,7 +82,7 @@ def read_allocation_json(path: Path) -> ImportData:
         try:
             record = RawRecord.model_validate(item)
         except ValidationError as error:
-            errors.extend(_describe(position, error))
+            errors.extend(describe(position, error))
             continue
         where = f"Zapis {position} (id {record.id})"
 
@@ -145,10 +153,12 @@ def _name_case(name: str) -> str:
     return name.strip().title()
 
 
-def _describe(position: int, error: ValidationError) -> list[str]:
+def describe(position: int | None, error: ValidationError) -> list[str]:
+    """Greške oblika jednog zapisa, ili celog fajla kad pozicija nije zadata."""
+    where = "Fajl" if position is None else f"Zapis {position}"
     messages = []
     for detail in error.errors():
         field_path = ".".join(str(part) for part in detail["loc"])
         problem = "nedostaje" if detail["type"] == "missing" else f"neispravna vrednost ({detail['msg']})"
-        messages.append(f"Zapis {position}: polje {field_path} {problem}.")
+        messages.append(f"{where}: polje {field_path} {problem}.")
     return messages
