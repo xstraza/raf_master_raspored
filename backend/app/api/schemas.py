@@ -1,6 +1,8 @@
-"""Oblik podataka koje API vraća."""
+"""Oblik podataka koje API vraća i prima."""
 
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated
+
+from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
 
 from app.models import ClassType, TeacherTitle, Term
 
@@ -75,3 +77,41 @@ class AllocationOut(ApiModel):
     teacher: TeacherRef
     course: CourseRef
     class_sessions: list[ClassSessionOut]
+
+
+# Unos. Za svaki entitet postoje dva oblika: Create za POST i Update za PATCH.
+# U Update obliku nijedno polje nije obavezno, a menjaju se samo poslata polja.
+# Polje koje ne sme biti prazno tamo ima tip bez None i podrazumevanu vrednost None:
+# izostavljeno polje se preskače, a poslat null se odbija.
+
+
+def blank_to_none(value):
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+def text(max_length: int):
+    """Obavezan tekst. Razmaci na krajevima se uklanjaju."""
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
+
+
+def optional_text(max_length: int, pattern: str | None = None):
+    """Tekst koji sme da izostane. Prazan tekst se čuva kao prazna vrednost."""
+    constraints = StringConstraints(strip_whitespace=True, max_length=max_length, pattern=pattern)
+    return Annotated[Annotated[str, constraints] | None, BeforeValidator(blank_to_none)]
+
+
+Email = optional_text(255, pattern=r"^[^@\s]+@[^@\s]+$")
+
+
+class TeacherCreate(BaseModel):
+    first_name: text(100)
+    last_name: text(100)
+    email: Email = None
+    title: TeacherTitle
+
+
+class TeacherUpdate(BaseModel):
+    first_name: text(100) = None
+    last_name: text(100) = None
+    email: Email = None
+    title: TeacherTitle = None

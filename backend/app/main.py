@@ -4,10 +4,12 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api import router as api_router
+from app.api.errors import Conflict, conflict_handler
 from app.db import get_session
 
 app = FastAPI(title="Raspored nastave")
 app.include_router(api_router)
+app.add_exception_handler(Conflict, conflict_handler)
 
 
 @app.get("/api/health")

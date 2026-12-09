@@ -27,6 +27,8 @@ export type Course = {
   study_programs: StudyProgram[];
 };
 
+export type TeacherInput = Omit<Teacher, "id">;
+
 export type CourseRef = Pick<Course, "id" | "name" | "study_semester" | "study_programs">;
 
 export type Semester = { id: number; academic_year: string; term: Term };
@@ -63,6 +65,37 @@ async function get<T>(path: string, params: Params = {}): Promise<T> {
   return response.json() as Promise<T>;
 }
 
+/** Odbijen zahtev. Poruka je sa servera, na srpskom, ili prazna ako je server nije poslao. */
+export class ApiError extends Error {
+  status: number;
+  /** Isti zahtev prolazi kad se ponovi sa potvrdom. */
+  canConfirm: boolean;
+
+  constructor(status: number, message: string, canConfirm: boolean) {
+    super(message);
+    this.status = status;
+    this.canConfirm = canConfirm;
+  }
+}
+
+async function send<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+  const response = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const detail = payload?.detail;
+    throw new ApiError(response.status, typeof detail === "string" ? detail : "", payload?.can_confirm === true);
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T;
+}
+
+const post = <T>(path: string, body: unknown) => send<T>("POST", path, body);
+const patch = <T>(path: string, body: unknown) => send<T>("PATCH", path, body);
+const remove = (path: string, confirm = false) => send<void>("DELETE", confirm ? `${path}?confirm=true` : path);
+
 export const api = {
   health: () => fetch("/api/health").then((response) => response.json() as Promise<Health>),
   teachers: (params: { q?: string; title?: TeacherTitle | "" } = {}) => get<Teacher[]>("/api/teachers", params),
@@ -72,4 +105,8 @@ export const api = {
   semesters: () => get<Semester[]>("/api/semesters"),
   allocations: (semesterId: number, params: { teacher_id?: number | null; course_id?: number | null } = {}) =>
     get<Allocation[]>(`/api/semesters/${semesterId}/allocations`, params),
+
+  createTeacher: (input: TeacherInput) => post<Teacher>("/api/teachers", input),
+  updateTeacher: (id: number, input: TeacherInput) => patch<Teacher>(`/api/teachers/${id}`, input),
+  deleteTeacher: (id: number) => remove(`/api/teachers/${id}`),
 };

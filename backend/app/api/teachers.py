@@ -1,11 +1,14 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.schemas import TeacherOut
+from app.api.errors import Conflict, count, get_or_404
+from app.api.schemas import TeacherCreate, TeacherOut, TeacherUpdate
 from app.api.search import escape_like
 from app.db import get_session
-from app.models import Teacher, TeacherTitle
+from app.models import Allocation, ClassSession, Teacher, TeacherTitle
+
+NOT_FOUND = "Nastavnik ne postoji."
 
 router = APIRouter(tags=["nastavnici"])
 
@@ -24,3 +27,48 @@ def list_teachers(
         pattern = f"%{escape_like(word)}%"
         query = query.where(Teacher.first_name.ilike(pattern, escape="\\") | Teacher.last_name.ilike(pattern, escape="\\"))
     return session.scalars(query).all()
+
+
+def check_email_is_free(session: Session, email: str | None, except_id: int | None = None) -> None:
+    if email is None:
+        return
+    query = select(Teacher.id).where(func.lower(Teacher.email) == email.lower())
+    if except_id is not None:
+        query = query.where(Teacher.id != except_id)
+    if session.scalars(query).first() is not None:
+        raise Conflict("Nastavnik sa ovim imejlom već postoji.")
+
+
+@router.post("/teachers", response_model=TeacherOut, status_code=status.HTTP_201_CREATED)
+def create_teacher(data: TeacherCreate, session: Session = Depends(get_session)):
+    check_email_is_free(session, data.email)
+    teacher = Teacher(**data.model_dump())
+    session.add(teacher)
+    session.commit()
+    return teacher
+
+
+@router.patch("/teachers/{teacher_id}", response_model=TeacherOut)
+def update_teacher(teacher_id: int, data: TeacherUpdate, session: Session = Depends(get_session)):
+    teacher = get_or_404(session, Teacher, teacher_id, NOT_FOUND)
+    changes = data.model_dump(exclude_unset=True)
+    if "email" in changes:
+        check_email_is_free(session, changes["email"], except_id=teacher.id)
+    for field, value in changes.items():
+        setattr(teacher, field, value)
+    session.commit()
+    return teacher
+
+
+@router.delete("/teachers/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_teacher(teacher_id: int, session: Session = Depends(get_session)):
+    teacher = get_or_404(session, Teacher, teacher_id, NOT_FOUND)
+    allocations = count(session, Allocation, Allocation.teacher_id == teacher.id)
+    class_sessions = count(session, ClassSession, ClassSession.teacher_id == teacher.id)
+    if allocations or class_sessions:
+        raise Conflict(
+            "Nastavnik ne može da se obriše jer se koristi. "
+            f"Broj raspodela: {allocations}, broj časova: {class_sessions}."
+        )
+    session.delete(teacher)
+    session.commit()

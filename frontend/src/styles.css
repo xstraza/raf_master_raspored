@@ -4,6 +4,7 @@
   --line: #d9dee6;
   --surface: #f5f7fa;
   --accent: #1f4e8c;
+  --danger: #a12626;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--text);
   line-height: 1.45;
@@ -96,7 +97,7 @@ h1 {
 }
 
 .message.error {
-  color: #a12626;
+  color: var(--danger);
 }
 
 .stale {
@@ -153,4 +154,99 @@ a {
   background: white;
   font-size: 0.85rem;
   white-space: nowrap;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.heading h1 {
+  margin: 0;
+}
+
+button {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--text);
+  background: white;
+  cursor: pointer;
+}
+
+button:hover {
+  background: var(--surface);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: white;
+}
+
+button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: white;
+}
+
+.row-actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.row-actions button {
+  margin-left: 0.3rem;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.85rem;
+}
+
+dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(28 35 48 / 40%);
+}
+
+dialog h2 {
+  margin: 0 0 1rem;
+  font-size: 1.2rem;
+}
+
+.form-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem 1rem;
+}
+
+.form-fields .wide {
+  grid-column: 1 / -1;
+}
+
+.form-fields .field input,
+.form-fields .field select {
+  min-width: 0;
+  max-width: none;
+  width: 100%;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
 }
