@@ -1,10 +1,12 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
-export type Loaded<T> = { data: T | null; loading: boolean; failed: boolean };
+export type Loaded<T> = { data: T | null; loading: boolean; failed: boolean; reload: () => void };
 
-/** Učitava podatke kad se promeni neka od zavisnosti. Zastareli odgovori se odbacuju. */
+/** Učitava podatke kad se promeni neka od zavisnosti ili se pozove `reload`. Zastareli odgovori se odbacuju. */
 export function useLoad<T>(load: () => Promise<T>, dependencies: unknown[]): Loaded<T> {
-  const [state, setState] = useState<Loaded<T>>({ data: null, loading: true, failed: false });
+  const [state, setState] = useState<Omit<Loaded<T>, "reload">>({ data: null, loading: true, failed: false });
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((previous) => previous + 1), []);
 
   useEffect(() => {
     let current = true;
@@ -16,7 +18,7 @@ export function useLoad<T>(load: () => Promise<T>, dependencies: unknown[]): Loa
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, dependencies);
+  }, [...dependencies, version]);
 
-  return state;
+  return { ...state, reload };
 }
