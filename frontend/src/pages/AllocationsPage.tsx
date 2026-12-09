@@ -6,7 +6,7 @@ import { s } from "../strings";
 import { useLoad } from "../useLoad";
 import { programCodes } from "./CoursesPage";
 
-function semesterLabel(semester: Semester): string {
+export function semesterLabel(semester: Semester): string {
   return `${semester.academic_year} ${s.allocations.terms[semester.term]}`;
 }
 

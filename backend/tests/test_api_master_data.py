@@ -430,3 +430,127 @@ def test_course_with_allocations_is_not_deleted(client, session):
 def test_unknown_course_is_not_found(client):
     assert client.patch("/api/courses/999999", json={"name": "x"}).status_code == 404
     assert client.delete("/api/courses/999999").json() == {"detail": "Predmet ne postoji."}
+
+
+# Grupe studenata
+
+
+def test_student_groups_are_listed_by_name_for_one_semester(client, session):
+    winter = f"/api/semesters/{semester_id(session, Term.WINTER)}/student-groups"
+    summer = f"/api/semesters/{semester_id(session, Term.SUMMER)}/student-groups"
+    client.post(winter, json={"name": "102"})
+    client.post(winter, json={"name": "101"})
+    client.post(summer, json={"name": "201"})
+
+    assert [g["name"] for g in client.get(winter).json()] == ["101", "102", "Algebra - ponovci"]
+    assert [g["name"] for g in client.get(summer).json()] == ["201"]
+
+
+def test_student_group_is_created_in_the_semester(client, session):
+    winter = semester_id(session, Term.WINTER)
+    rn = program_id(session, "RN")
+
+    response = client.post(
+        f"/api/semesters/{winter}/student-groups",
+        json={"name": " 101 ", "study_program_id": rn, "study_year": 1, "size": 25},
+    )
+
+    assert response.status_code == 201
+    assert response.json() == {
+        "id": response.json()["id"],
+        "semester_id": winter,
+        "name": "101",
+        "study_program": {"id": rn, "code": "RN", "name": None},
+        "study_year": 1,
+        "size": 25,
+    }
+
+
+def test_student_group_needs_only_a_name(client, session):
+    response = client.post(f"/api/semesters/{semester_id(session, Term.WINTER)}/student-groups", json={"name": "Ponovci"})
+
+    group = response.json()
+    assert response.status_code == 201
+    assert (group["study_program"], group["study_year"], group["size"]) == (None, None, None)
+
+
+def test_student_group_is_updated_but_stays_in_its_semester(client, session):
+    winter = semester_id(session, Term.WINTER)
+    rn = program_id(session, "RN")
+    id = client.post(
+        f"/api/semesters/{winter}/student-groups", json={"name": "101", "study_program_id": rn, "size": 25}
+    ).json()["id"]
+
+    response = client.patch(
+        f"/api/student-groups/{id}",
+        json={"name": "101a", "study_program_id": None, "semester_id": semester_id(session, Term.SUMMER)},
+    )
+
+    assert response.status_code == 200
+    group = response.json()
+    assert (group["name"], group["study_program"], group["size"], group["semester_id"]) == ("101a", None, 25, winter)
+
+
+@pytest.mark.parametrize(
+    "group",
+    [{"name": " "}, {}, {"name": "101", "size": 0}, {"name": "101", "study_year": 0}, {"name": "101", "study_program_id": 999999}],
+)
+def test_invalid_student_group_is_rejected(client, session, group):
+    response = client.post(f"/api/semesters/{semester_id(session, Term.WINTER)}/student-groups", json=group)
+
+    assert response.status_code == 422
+
+
+def test_group_name_is_unique_within_a_semester_only(client, session):
+    winter = f"/api/semesters/{semester_id(session, Term.WINTER)}/student-groups"
+    summer = f"/api/semesters/{semester_id(session, Term.SUMMER)}/student-groups"
+    client.post(winter, json={"name": "101"})
+    other = client.post(winter, json={"name": "102"}).json()["id"]
+
+    same_semester = client.post(winter, json={"name": "101"})
+    renamed = client.patch(f"/api/student-groups/{other}", json={"name": "101"})
+    other_semester = client.post(summer, json={"name": "101"})
+
+    assert (same_semester.status_code, renamed.status_code, other_semester.status_code) == (409, 409, 201)
+    assert same_semester.json()["detail"] == "Grupa sa ovim nazivom već postoji u semestru."
+
+
+def test_unused_student_group_is_deleted(client, session):
+    url = f"/api/semesters/{semester_id(session, Term.SUMMER)}/student-groups"
+    id = client.post(url, json={"name": "201"}).json()["id"]
+
+    assert client.delete(f"/api/student-groups/{id}").status_code == 204
+    assert client.get(url).json() == []
+
+
+def test_student_group_on_class_sessions_needs_confirmation(client, session):
+    id = session.scalars(select(StudentGroup.id).where(StudentGroup.name == "Algebra - ponovci")).one()
+
+    response = client.delete(f"/api/student-groups/{id}")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Grupa je navedena na časovima i brisanjem se uklanja sa njih. Broj časova: 2.",
+        "can_confirm": True,
+    }
+    assert session.get(StudentGroup, id) is not None
+
+
+def test_confirmed_student_group_is_removed_from_class_sessions(client, session):
+    id = session.scalars(select(StudentGroup.id).where(StudentGroup.name == "Algebra - ponovci")).one()
+    allocations_url = f"/api/semesters/{semester_id(session, Term.WINTER)}/allocations"
+    sessions_before = sum(len(a["class_sessions"]) for a in client.get(allocations_url).json())
+
+    response = client.delete(f"/api/student-groups/{id}", params={"confirm": True})
+
+    assert response.status_code == 204
+    allocations = client.get(allocations_url).json()
+    assert sum(len(a["class_sessions"]) for a in allocations) == sessions_before
+    assert all(s["student_groups"] == [] for a in allocations for s in a["class_sessions"])
+
+
+def test_unknown_semester_or_student_group_is_not_found(client):
+    assert client.get("/api/semesters/999999/student-groups").json() == {"detail": "Semestar ne postoji."}
+    assert client.post("/api/semesters/999999/student-groups", json={"name": "101"}).status_code == 404
+    assert client.patch("/api/student-groups/999999", json={"name": "101"}).status_code == 404
+    assert client.delete("/api/student-groups/999999").json() == {"detail": "Grupa studenata ne postoji."}

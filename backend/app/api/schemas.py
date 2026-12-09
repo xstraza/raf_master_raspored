@@ -70,6 +70,15 @@ class StudentGroupRef(ApiModel):
     name: str
 
 
+class StudentGroupOut(ApiModel):
+    id: int
+    semester_id: int
+    name: str
+    study_program: StudyProgramOut | None
+    study_year: int | None
+    size: int | None
+
+
 class ClassSessionOut(ApiModel):
     id: int
     ordinal: int
@@ -112,6 +121,7 @@ Email = optional_text(255, pattern=r"^[^@\s]+@[^@\s]+$")
 Count = Annotated[int, Field(ge=0)]
 Positive = Annotated[int, Field(ge=1)]
 StudySemester = Annotated[int, Field(ge=1, le=8)]
+StudyYear = Annotated[int, Field(ge=1, le=4)]
 
 
 class TeacherCreate(BaseModel):
@@ -181,3 +191,17 @@ class CourseUpdate(BaseModel):
     lecture_sessions: Count = None
     exercise_sessions: Count = None
     study_program_ids: list[int] = None
+
+
+class StudentGroupCreate(BaseModel):
+    name: text(300)
+    study_program_id: int | None = None
+    study_year: StudyYear | None = None
+    size: Positive | None = None
+
+
+class StudentGroupUpdate(BaseModel):
+    name: text(300) = None
+    study_program_id: int | None = None
+    study_year: StudyYear | None = None
+    size: Positive | None = None
