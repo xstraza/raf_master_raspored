@@ -26,18 +26,31 @@ Migracije baze se primenjuju pri pokretanju bekenda. Izmene koda u `backend/` i 
 
 Fajlovi sa stvarnim podacima sadrže lične podatke zaposlenih i ne čuvaju se u repozitorijumu. Direktorijum `data/` je u `.gitignore`. Za rad sa stvarnim podacima u njega treba staviti:
 
-- `raspodela.json`: raspodela nastave, ulaz za uvoz
-- `RAF Raspored.csv`: postojeći gotov raspored, primer izlaza
+- `trenutni_raspored.csv`: raspored koji je trenutno u upotrebi
+- `raspodela.json`: raspodela nastave iz softvera za raspodelu
+- `raspored.json`: ulaz za uvoz, nastaje od prethodna dva fajla
+- `aliasi.json`: po želji, naziv predmeta u CSV fajlu → id predmeta u raspodeli, za predmete koji se ne upare sami
 
 Bekend kontejner vidi ovaj direktorijum kao `/data`.
 
-### Uvoz raspodele
+### Priprema fajla sa rasporedom
 
-Uvoz briše postojeće podatke (osim korisničkih naloga) i učitava fajl. Predmete neparnih semestara studija stavlja u zimski, a parnih u letnji semestar zadate školske godine.
+CSV nosi učionice, grupe i termine, a raspodela identifikatore i podatke o predmetima. Komanda ih spaja u `raspored.json` i ispisuje nastavnike i predmete koje nije uparila po nazivu. Oni ostaju bez identifikatora. Ovo je privremeno, dok fakultet ne dostavi potpune podatke.
 
 ```bash
-docker compose exec backend python -m app.importing /data/raspodela.json --academic-year 2026/27
+cd backend
+uv run python -m app.importing.convert ../data/trenutni_raspored.csv ../data/raspodela.json ../data/raspored.json --aliases ../data/aliasi.json
 ```
+
+### Uvoz
+
+Uvoz briše postojeće podatke (osim korisničkih naloga) i učitava fajl. Iz fajla sa rasporedom nastaju i učionice, grupe, časovi sa terminima i konačna verzija rasporeda zimskog semestra, koja se vidi na stranici Raspored.
+
+```bash
+docker compose exec backend python -m app.importing /data/raspored.json --academic-year 2026/27
+```
+
+Komanda čita i samu raspodelu (`raspodela.json`). Tada predmete neparnih semestara studija stavlja u zimski, a parnih u letnji semestar, bez učionica, grupa i termina.
 
 Bez stvarnog fajla može da se uveze mali izmišljen primer iste strukture:
 

@@ -1,13 +1,20 @@
-"""Raspored iz CSV izvoza: pretvaranje u fajl sa rasporedom."""
+"""Raspored iz CSV izvoza: pretvaranje u fajl i uvoz."""
 
 import json
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.importing.convert import convert, parse_group, parse_room, parse_time, split_groups, split_subject
+from app.importing.data import ImportFileError
+from app.importing.loader import load
+from app.importing.schedule_reader import parse_schedule, read_import_file
+from app.models import Course, Placement, Room, ScheduleStatus, ScheduleVersion, StudentGroup, Teacher, Term
 
 RECORDS = json.loads((Path(__file__).parent / "data" / "raspodela_primer.json").read_text(encoding="utf-8"))
+YEAR = "2026/27"
 
 
 def row(subject: str, teacher: str, groups: str, room: str, time: str) -> dict:
@@ -128,3 +135,69 @@ def test_alias_points_a_csv_subject_to_an_allocation_subject():
 
     assert allocation(content, "Crtanje", "vezbe")["subject"]["id"] == 14
     assert notes == ["Nastavnik „Nova Osoba” nije u raspodeli."]
+
+
+def count(session: Session, model) -> int:
+    return session.scalar(select(func.count()).select_from(model))
+
+
+def test_import_writes_rooms_groups_and_final_schedule(session: Session, content):
+    report = load(session, parse_schedule(content), YEAR)
+
+    assert (report.rooms, report.student_groups, report.placements) == (4, 6, 6)
+    assert report.allocations == {Term.WINTER: 4, Term.SUMMER: 0}
+    assert report.warnings == []
+    assert count(session, Room) == 4
+    assert count(session, Placement) == 6
+
+    version = session.scalars(select(ScheduleVersion)).one()
+    assert (version.name, version.status, version.semester.term) == ("Trenutni raspored", ScheduleStatus.FINAL, Term.WINTER)
+
+    groups = {g.name: g for g in session.scalars(select(StudentGroup))}
+    assert (groups["101"].study_program.code, groups["101"].study_year) == ("RN", 1)
+    assert groups["OP - ponovci (RN, RI)"].study_program is None
+
+    placement = session.scalars(select(Placement).join(Room).where(Room.name == "Raf 12")).one()
+    assert (placement.day, placement.start_slot, placement.class_session.duration_slots) == (3, 4, 3)
+    assert sorted(g.name for g in placement.class_session.student_groups) == ["131", "1d1"]
+
+
+def test_records_without_id_are_stored_without_external_id(session: Session, content):
+    load(session, parse_schedule(content), YEAR)
+
+    teacher = session.scalars(select(Teacher).where(Teacher.last_name == "Osoba")).one()
+    course = session.scalars(select(Course).where(Course.name == "Crtanje")).one()
+    assert teacher.external_id is None
+    assert (course.external_id, course.mandatory) == (None, None)
+
+
+def test_session_in_unknown_room_or_outside_the_grid_is_an_error(session: Session, content):
+    broken = allocation(content, "Crtanje", "vezbe")["sessions"][0]
+    broken["room"] = "Nepostojeća"
+    broken["startSlot"] = 11
+
+    with pytest.raises(ImportFileError) as raised:
+        load(session, parse_schedule(content), YEAR)
+
+    assert raised.value.errors == [
+        "Raspodela („Crtanje”): učionica „Nepostojeća” ne postoji.",
+        "Raspodela („Crtanje”): termin izlazi iz mreže od 12 slotova dnevno.",
+    ]
+
+
+def test_file_shape_decides_which_reader_is_used(tmp_path, content):
+    schedule = tmp_path / "raspored.json"
+    schedule.write_text(json.dumps(content), encoding="utf-8")
+    allocations = tmp_path / "raspodela.json"
+    allocations.write_text(json.dumps(RECORDS), encoding="utf-8")
+
+    assert read_import_file(schedule).term is Term.WINTER
+    assert read_import_file(allocations).term is None
+    assert len(read_import_file(allocations).allocations) == len(RECORDS)
+
+
+def test_schedule_file_without_required_parts_is_rejected():
+    with pytest.raises(ImportFileError) as raised:
+        parse_schedule({"term": "zimski", "rooms": []})
+
+    assert raised.value.errors == ["Fajl: polje groups nedostaje.", "Fajl: polje allocations nedostaje."]

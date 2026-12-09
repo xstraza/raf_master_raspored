@@ -74,7 +74,8 @@ class Course(Base):
     lecture_hours: Mapped[int] = mapped_column(default=0)
     exercise_hours: Mapped[int] = mapped_column(default=0)
     practicum_hours: Mapped[int | None]
-    mandatory: Mapped[bool]
+    # Prazno kad izvor podataka ne kaže da li je predmet obavezan.
+    mandatory: Mapped[bool | None]
     lecture_sessions: Mapped[int] = mapped_column(default=0)
     exercise_sessions: Mapped[int] = mapped_column(default=0)
 

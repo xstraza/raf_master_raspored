@@ -209,7 +209,7 @@ export default function CoursesPage() {
                     <td className="number">{course.study_semester}</td>
                     <td>{s.courses.hoursAndSessions(course.lecture_hours, course.lecture_sessions)}</td>
                     <td>{s.courses.hoursAndSessions(course.exercise_hours, course.exercise_sessions)}</td>
-                    <td>{course.mandatory ? s.courses.mandatory : s.courses.elective}</td>
+                    <td>{course.mandatory === null ? s.none : course.mandatory ? s.courses.mandatory : s.courses.elective}</td>
                     <RowActions onEdit={() => setEditing(course)} onDelete={() => setDeleting(course)} />
                   </tr>
                 ))}
