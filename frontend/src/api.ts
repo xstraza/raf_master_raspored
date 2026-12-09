@@ -40,6 +40,21 @@ export type Room = {
 };
 export type RoomInput = Omit<Room, "id">;
 
+export type StudentGroup = {
+  id: number;
+  semester_id: number;
+  name: string;
+  study_program: StudyProgram | null;
+  study_year: number | null;
+  size: number | null;
+};
+export type StudentGroupInput = {
+  name: string;
+  study_program_id: number | null;
+  study_year: number | null;
+  size: number | null;
+};
+
 export type CourseRef = Pick<Course, "id" | "name" | "study_semester" | "study_programs">;
 
 export type Semester = { id: number; academic_year: string; term: Term };
@@ -134,4 +149,11 @@ export const api = {
   createCourse: (input: CourseInput) => post<Course>("/api/courses", input),
   updateCourse: (id: number, input: CourseInput) => patch<Course>(`/api/courses/${id}`, input),
   deleteCourse: (id: number) => remove(`/api/courses/${id}`),
+
+  studentGroups: (semesterId: number) => get<StudentGroup[]>(`/api/semesters/${semesterId}/student-groups`),
+  createStudentGroup: (semesterId: number, input: StudentGroupInput) =>
+    post<StudentGroup>(`/api/semesters/${semesterId}/student-groups`, input),
+  updateStudentGroup: (id: number, input: StudentGroupInput) =>
+    patch<StudentGroup>(`/api/student-groups/${id}`, input),
+  deleteStudentGroup: (id: number, confirm: boolean) => remove(`/api/student-groups/${id}`, confirm),
 };
