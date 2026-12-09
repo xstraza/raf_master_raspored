@@ -29,6 +29,7 @@ export type Course = {
 
 export type TeacherInput = Omit<Teacher, "id">;
 export type StudyProgramInput = Omit<StudyProgram, "id">;
+export type CourseInput = Omit<Course, "id" | "study_programs"> & { study_program_ids: number[] };
 
 export type Room = {
   id: number;
@@ -129,4 +130,8 @@ export const api = {
   createRoom: (input: RoomInput) => post<Room>("/api/rooms", input),
   updateRoom: (id: number, input: RoomInput) => patch<Room>(`/api/rooms/${id}`, input),
   deleteRoom: (id: number) => remove(`/api/rooms/${id}`),
+
+  createCourse: (input: CourseInput) => post<Course>("/api/courses", input),
+  updateCourse: (id: number, input: CourseInput) => patch<Course>(`/api/courses/${id}`, input),
+  deleteCourse: (id: number) => remove(`/api/courses/${id}`),
 };
