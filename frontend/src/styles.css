@@ -273,3 +273,133 @@ legend {
   gap: 0.5rem;
   margin-top: 1.25rem;
 }
+
+.segmented {
+  display: flex;
+}
+
+.segmented button {
+  border-radius: 0;
+  margin-left: -1px;
+}
+
+.segmented button:first-child {
+  margin-left: 0;
+  border-radius: 6px 0 0 6px;
+}
+
+.segmented button:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.schedule {
+  --slot: 4.25rem;
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.78rem;
+}
+
+.schedule-day {
+  padding: 0.45rem 0.5rem;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.schedule > :first-child {
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.schedule-times > div {
+  height: var(--slot);
+  padding: 0.2rem 0.4rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  text-align: right;
+}
+
+.schedule-times > div:first-child {
+  border-top: 0;
+}
+
+.schedule-column {
+  position: relative;
+  border-left: 1px solid var(--line);
+  /* Linija na početku svakog slota. */
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--slot) - 1px),
+    var(--line) calc(var(--slot) - 1px),
+    var(--line) var(--slot)
+  );
+}
+
+.block {
+  position: absolute;
+  top: calc(var(--start) * var(--slot));
+  height: calc(var(--duration) * var(--slot));
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.3rem 0.45rem;
+  border: 1px solid white;
+  border-left: 4px solid var(--block-edge);
+  border-radius: 5px;
+  background: var(--block);
+  line-height: 1.25;
+  overflow: hidden;
+}
+
+.block.lecture {
+  --block: #dde8f6;
+  --block-edge: #1f4e8c;
+}
+
+.block.exercise {
+  --block: #e2f1e4;
+  --block-edge: #2e7d4f;
+}
+
+/* Kratak ili uzak čas ne staje ceo. Pod mišem se širi koliko mu treba. */
+.block:hover {
+  z-index: 1;
+  min-width: 11rem;
+  height: auto;
+  min-height: calc(var(--duration) * var(--slot));
+  box-shadow: 0 2px 8px rgb(28 35 48 / 25%);
+}
+
+.block strong {
+  font-size: 0.82rem;
+}
+
+.block-kind {
+  color: var(--muted);
+}
+
+.block a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.block a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.block-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.4rem;
+}
+
+.block-groups > span {
+  font-weight: 600;
+}

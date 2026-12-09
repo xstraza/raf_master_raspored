@@ -1,4 +1,4 @@
-"""Raspored iz CSV izvoza: pretvaranje u fajl i uvoz."""
+"""Raspored iz CSV izvoza: pretvaranje u fajl, uvoz i prikaz preko API-ja."""
 
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ from app.importing.convert import convert, parse_group, parse_room, parse_time, 
 from app.importing.data import ImportFileError
 from app.importing.loader import load
 from app.importing.schedule_reader import parse_schedule, read_import_file
-from app.models import Course, Placement, Room, ScheduleStatus, ScheduleVersion, StudentGroup, Teacher, Term
+from app.models import Course, Placement, Room, ScheduleStatus, ScheduleVersion, Semester, StudentGroup, Teacher, Term
 
 RECORDS = json.loads((Path(__file__).parent / "data" / "raspodela_primer.json").read_text(encoding="utf-8"))
 YEAR = "2026/27"
@@ -201,3 +201,44 @@ def test_schedule_file_without_required_parts_is_rejected():
         parse_schedule({"term": "zimski", "rooms": []})
 
     assert raised.value.errors == ["Fajl: polje groups nedostaje.", "Fajl: polje allocations nedostaje."]
+
+
+def winter(session: Session) -> int:
+    return session.scalars(select(Semester.id).where(Semester.term == Term.WINTER)).one()
+
+
+def test_api_returns_final_schedule_with_grid(session: Session, client, content):
+    load(session, parse_schedule(content), YEAR)
+
+    schedule = client.get(f"/api/semesters/{winter(session)}/schedule").json()
+
+    assert (schedule["days"], schedule["first_slot_start"]) == ([0, 1, 2, 3, 4], "09:15:00")
+    assert (schedule["slots_per_day"], schedule["slot_minutes"]) == (12, 60)
+    assert schedule["version"] == {"id": schedule["version"]["id"], "name": "Trenutni raspored", "status": "final"}
+    first = schedule["placements"][0]
+    assert first == {
+        "id": first["id"],
+        "day": 0,
+        "start_slot": 0,
+        "duration_slots": 3,
+        "class_type": "lecture",
+        "course": {"id": first["course"]["id"], "name": "Uvod u programiranje"},
+        "teacher": {"id": first["teacher"]["id"], "first_name": "Petar", "last_name": "Petrović"},
+        "room": {"id": first["room"]["id"], "name": "Raf 6"},
+        "student_groups": [
+            {"id": first["student_groups"][0]["id"], "name": "101"},
+            {"id": first["student_groups"][1]["id"], "name": "102"},
+        ],
+    }
+    assert [(p["day"], p["start_slot"]) for p in schedule["placements"]] == [(0, 0), (1, 0), (1, 2), (2, 8), (3, 4), (4, 10)]
+
+
+def test_api_schedule_is_empty_without_final_version(client, imported):
+    schedule = client.get(f"/api/semesters/{winter(imported)}/schedule").json()
+
+    assert schedule["version"] is None
+    assert schedule["placements"] == []
+
+
+def test_api_schedule_of_unknown_semester_is_not_found(client):
+    assert client.get("/api/semesters/999/schedule").status_code == 404
