@@ -7,6 +7,7 @@ const links = [
   { to: "/nastavnici", label: s.nav.teachers },
   { to: "/predmeti", label: s.nav.courses },
   { to: "/programi", label: s.nav.programs },
+  { to: "/ucionice", label: s.nav.rooms },
   { to: "/raspodela", label: s.nav.allocations },
 ];
 
