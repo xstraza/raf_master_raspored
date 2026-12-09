@@ -28,6 +28,7 @@ export type Course = {
 };
 
 export type TeacherInput = Omit<Teacher, "id">;
+export type StudyProgramInput = Omit<StudyProgram, "id">;
 
 export type CourseRef = Pick<Course, "id" | "name" | "study_semester" | "study_programs">;
 
@@ -109,4 +110,9 @@ export const api = {
   createTeacher: (input: TeacherInput) => post<Teacher>("/api/teachers", input),
   updateTeacher: (id: number, input: TeacherInput) => patch<Teacher>(`/api/teachers/${id}`, input),
   deleteTeacher: (id: number) => remove(`/api/teachers/${id}`),
+
+  createStudyProgram: (input: StudyProgramInput) => post<StudyProgram>("/api/study-programs", input),
+  updateStudyProgram: (id: number, input: StudyProgramInput) =>
+    patch<StudyProgram>(`/api/study-programs/${id}`, input),
+  deleteStudyProgram: (id: number, confirm: boolean) => remove(`/api/study-programs/${id}`, confirm),
 };

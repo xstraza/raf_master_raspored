@@ -2,17 +2,12 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.schemas import CourseOut, StudyProgramOut
+from app.api.schemas import CourseOut
 from app.api.search import escape_like
 from app.db import get_session
 from app.models import Course, StudyProgram
 
 router = APIRouter(tags=["predmeti"])
-
-
-@router.get("/study-programs", response_model=list[StudyProgramOut])
-def list_study_programs(session: Session = Depends(get_session)):
-    return session.scalars(select(StudyProgram).order_by(StudyProgram.code)).all()
 
 
 @router.get("/courses", response_model=list[CourseOut])

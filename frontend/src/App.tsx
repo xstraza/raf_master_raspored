@@ -4,6 +4,7 @@ import Layout from "./Layout";
 import AllocationsPage from "./pages/AllocationsPage";
 import CoursesPage from "./pages/CoursesPage";
 import HomePage from "./pages/HomePage";
+import ProgramsPage from "./pages/ProgramsPage";
 import TeachersPage from "./pages/TeachersPage";
 
 export default function App() {
@@ -14,6 +15,7 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="nastavnici" element={<TeachersPage />} />
           <Route path="predmeti" element={<CoursesPage />} />
+          <Route path="programi" element={<ProgramsPage />} />
           <Route path="raspodela" element={<AllocationsPage />} />
           <Route path="*" element={<HomePage />} />
         </Route>
