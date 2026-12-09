@@ -1,7 +1,13 @@
 // Sav tekst interfejsa je na jednom mestu, da bi kasnije mogao da se prevede.
 export const s = {
   appTitle: "Raspored nastave",
-  nav: { home: "Početna", teachers: "Nastavnici", courses: "Predmeti", allocations: "Raspodela" },
+  nav: {
+    home: "Početna",
+    teachers: "Nastavnici",
+    courses: "Predmeti",
+    programs: "Studijski programi",
+    allocations: "Raspodela",
+  },
   loading: "Učitavanje…",
   loadError: "Podaci nisu mogli da se učitaju.",
   noResults: "Nema podataka za izabrane filtere.",
@@ -56,6 +62,14 @@ export const s = {
     elective: "Izborni",
     repeaters: "ponovci",
     hint: "Fond je nedeljni broj časova po terminu, puta broj termina.",
+  },
+  programs: {
+    title: "Studijski programi",
+    code: "Oznaka",
+    name: "Naziv",
+    add: "Novi studijski program",
+    edit: "Izmena studijskog programa",
+    confirmDelete: (code: string) => `Obrisati studijski program ${code}?`,
   },
   allocations: {
     title: "Raspodela i časovi",

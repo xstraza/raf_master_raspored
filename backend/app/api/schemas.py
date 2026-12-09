@@ -115,3 +115,13 @@ class TeacherUpdate(BaseModel):
     last_name: text(100) = None
     email: Email = None
     title: TeacherTitle = None
+
+
+class StudyProgramCreate(BaseModel):
+    code: text(20)
+    name: optional_text(255) = None
+
+
+class StudyProgramUpdate(BaseModel):
+    code: text(20) = None
+    name: optional_text(255) = None
