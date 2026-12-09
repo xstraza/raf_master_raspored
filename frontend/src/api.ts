@@ -30,6 +30,15 @@ export type Course = {
 export type TeacherInput = Omit<Teacher, "id">;
 export type StudyProgramInput = Omit<StudyProgram, "id">;
 
+export type Room = {
+  id: number;
+  name: string;
+  capacity: number | null;
+  room_type: string | null;
+  equipment: string[];
+};
+export type RoomInput = Omit<Room, "id">;
+
 export type CourseRef = Pick<Course, "id" | "name" | "study_semester" | "study_programs">;
 
 export type Semester = { id: number; academic_year: string; term: Term };
@@ -115,4 +124,9 @@ export const api = {
   updateStudyProgram: (id: number, input: StudyProgramInput) =>
     patch<StudyProgram>(`/api/study-programs/${id}`, input),
   deleteStudyProgram: (id: number, confirm: boolean) => remove(`/api/study-programs/${id}`, confirm),
+
+  rooms: () => get<Room[]>("/api/rooms"),
+  createRoom: (input: RoomInput) => post<Room>("/api/rooms", input),
+  updateRoom: (id: number, input: RoomInput) => patch<Room>(`/api/rooms/${id}`, input),
+  deleteRoom: (id: number) => remove(`/api/rooms/${id}`),
 };

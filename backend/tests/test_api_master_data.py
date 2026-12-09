@@ -3,7 +3,18 @@
 import pytest
 from sqlalchemy import select
 
-from app.models import Semester, StudentGroup, StudyProgram, Teacher, Term
+from app.models import (
+    ClassSession,
+    Placement,
+    Room,
+    ScheduleOrigin,
+    ScheduleVersion,
+    Semester,
+    StudentGroup,
+    StudyProgram,
+    Teacher,
+    Term,
+)
 
 pytestmark = pytest.mark.usefixtures("imported")
 
@@ -213,3 +224,92 @@ def test_confirmed_study_program_is_removed_from_courses(client, session):
 def test_unknown_study_program_is_not_found(client):
     assert client.patch("/api/study-programs/999999", json={"name": "x"}).status_code == 404
     assert client.delete("/api/study-programs/999999").json() == {"detail": "Studijski program ne postoji."}
+
+
+# Učionice
+
+
+def test_rooms_are_listed_by_name(client):
+    for name in ["U2", "Amfiteatar", "U1"]:
+        client.post("/api/rooms", json={"name": name})
+
+    assert [r["name"] for r in client.get("/api/rooms").json()] == ["Amfiteatar", "U1", "U2"]
+
+
+def test_room_is_created_with_trimmed_text(client):
+    response = client.post(
+        "/api/rooms",
+        json={"name": " U1 ", "capacity": 30, "room_type": " računarska ", "equipment": [" projektor ", "", "tabla", "projektor"]},
+    )
+
+    assert response.status_code == 201
+    assert response.json() == {
+        "id": response.json()["id"],
+        "name": "U1",
+        "capacity": 30,
+        "room_type": "računarska",
+        "equipment": ["projektor", "tabla"],
+    }
+
+
+def test_room_needs_only_a_name(client):
+    response = client.post("/api/rooms", json={"name": "U1", "room_type": " "})
+
+    assert response.status_code == 201
+    assert (response.json()["capacity"], response.json()["room_type"], response.json()["equipment"]) == (None, None, [])
+
+
+def test_room_is_updated(client):
+    id = client.post("/api/rooms", json={"name": "U1", "capacity": 30, "equipment": ["tabla"]}).json()["id"]
+
+    response = client.patch(f"/api/rooms/{id}", json={"capacity": None, "equipment": [" projektor "]})
+
+    assert response.status_code == 200
+    assert response.json() == {"id": id, "name": "U1", "capacity": None, "room_type": None, "equipment": ["projektor"]}
+
+
+@pytest.mark.parametrize("room", [{"name": ""}, {"name": "U1", "capacity": 0}, {"name": "U1", "equipment": "tabla"}, {}])
+def test_invalid_room_is_rejected(client, room):
+    assert client.post("/api/rooms", json=room).status_code == 422
+
+
+def test_existing_room_name_is_a_conflict(client):
+    client.post("/api/rooms", json={"name": "U1"})
+    other = client.post("/api/rooms", json={"name": "U2"}).json()["id"]
+
+    created = client.post("/api/rooms", json={"name": "U1 "})
+    renamed = client.patch(f"/api/rooms/{other}", json={"name": "U1"})
+
+    assert (created.status_code, renamed.status_code) == (409, 409)
+    assert created.json()["detail"] == "Učionica sa ovim nazivom već postoji."
+
+
+def test_unused_room_is_deleted(client):
+    id = client.post("/api/rooms", json={"name": "U1"}).json()["id"]
+
+    assert client.delete(f"/api/rooms/{id}").status_code == 204
+    assert client.get("/api/rooms").json() == []
+
+
+def test_room_with_placements_is_not_deleted(client, session):
+    id = client.post("/api/rooms", json={"name": "U1"}).json()["id"]
+    class_session = session.scalars(select(ClassSession)).first()
+    version = ScheduleVersion(
+        semester_id=class_session.allocation.semester_id, name="Probna", origin=ScheduleOrigin.MANUAL
+    )
+    version.placements.append(Placement(class_session=class_session, room=session.get(Room, id), day=0, start_slot=0))
+    session.add(version)
+    session.flush()
+
+    response = client.delete(f"/api/rooms/{id}")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "Učionica ne može da se obriše jer ima smeštaje. Broj smeštaja: 1.",
+        "can_confirm": False,
+    }
+
+
+def test_unknown_room_is_not_found(client):
+    assert client.patch("/api/rooms/999999", json={"name": "x"}).status_code == 404
+    assert client.delete("/api/rooms/999999").json() == {"detail": "Učionica ne postoji."}

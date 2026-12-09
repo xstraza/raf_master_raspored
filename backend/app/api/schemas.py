@@ -2,7 +2,7 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
 
 from app.models import ClassType, TeacherTitle, Term
 
@@ -49,6 +49,14 @@ class CourseRef(ApiModel):
     name: str
     study_semester: int
     study_programs: list[StudyProgramOut]
+
+
+class RoomOut(ApiModel):
+    id: int
+    name: str
+    capacity: int | None
+    room_type: str | None
+    equipment: list[str]
 
 
 class SemesterOut(ApiModel):
@@ -101,6 +109,7 @@ def optional_text(max_length: int, pattern: str | None = None):
 
 
 Email = optional_text(255, pattern=r"^[^@\s]+@[^@\s]+$")
+Positive = Annotated[int, Field(ge=1)]
 
 
 class TeacherCreate(BaseModel):
@@ -125,3 +134,24 @@ class StudyProgramCreate(BaseModel):
 class StudyProgramUpdate(BaseModel):
     code: text(20) = None
     name: optional_text(255) = None
+
+
+class RoomFields(BaseModel):
+    capacity: Positive | None = None
+    room_type: optional_text(50) = None
+
+    @field_validator("equipment", check_fields=False)
+    @classmethod
+    def clean_equipment(cls, equipment: list[str]) -> list[str]:
+        """Bez razmaka na krajevima, praznih stavki i ponavljanja."""
+        return list(dict.fromkeys(item.strip() for item in equipment if item.strip()))
+
+
+class RoomCreate(RoomFields):
+    name: text(100)
+    equipment: list[str] = []
+
+
+class RoomUpdate(RoomFields):
+    name: text(100) = None
+    equipment: list[str] = None
