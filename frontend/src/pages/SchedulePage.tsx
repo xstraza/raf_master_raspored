@@ -1,8 +1,8 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { api, ApiError, type Placement, type Schedule } from "../api";
-import { Field } from "../components";
+import { api, ApiError, type Placement, type Room, type Schedule } from "../api";
+import { Field, FormDialog } from "../components";
 import { s } from "../strings";
 import { useLoad } from "../useLoad";
 import { semesterLabel } from "./AllocationsPage";
@@ -88,18 +88,17 @@ function times(schedule: Schedule) {
   };
 }
 
-/** Da li dva časa dele nastavnika, učionicu ili neku grupu, pa ne smeju da se preklope. */
-function shareSomething(a: Placement, b: Placement): boolean {
+/** Da li dva časa dele nastavnika ili neku grupu, pa ne smeju da se preklope ni u kojoj učionici. */
+function sharePeople(a: Placement, b: Placement): boolean {
   return (
     a.teacher.id === b.teacher.id ||
-    a.room.id === b.room.id ||
     a.student_groups.some((group) => b.student_groups.some((other) => other.id === group.id))
   );
 }
 
 /** Drugi časovi verzije koji ne smeju da se preklope sa časom koji se pomera. */
 function conflictsOf(moving: Placement, placements: Placement[]): Placement[] {
-  return placements.filter((other) => other.id !== moving.id && shareSomething(moving, other));
+  return placements.filter((other) => other.id !== moving.id && sharePeople(moving, other));
 }
 
 /** Zauzeti slotovi po danu: sve što časovi u sukobu zauzimaju. */
@@ -122,6 +121,48 @@ function fits(moving: Placement, target: Target, busy: Map<number, Set<number>>,
     if (slots?.has(slot)) return false;
   }
   return true;
+}
+
+/** Da li je učionica slobodna za ceo čas u novom terminu. */
+function roomIsFree(roomId: number, moving: Placement, target: Target, placements: Placement[]): boolean {
+  const end = target.slot + moving.duration_slots;
+  return !placements.some(
+    (other) =>
+      other.id !== moving.id &&
+      other.room.id === roomId &&
+      other.day === target.day &&
+      other.start_slot < end &&
+      other.start_slot + other.duration_slots > target.slot,
+  );
+}
+
+/** Ishod ispuštanja: čas ide u svoju učionicu, bira se druga, ili termin ne može. */
+type Drop = { kind: "move" } | { kind: "chooseRoom"; rooms: Room[] } | { kind: "invalid" };
+
+function dropAt(
+  moving: Placement,
+  target: Target,
+  busy: Map<number, Set<number>>,
+  placements: Placement[],
+  rooms: Room[],
+  slotsPerDay: number,
+): Drop {
+  if (!fits(moving, target, busy, slotsPerDay)) return { kind: "invalid" };
+  if (roomIsFree(moving.room.id, moving, target, placements)) return { kind: "move" };
+  const type = rooms.find((room) => room.id === moving.room.id)?.room_type ?? null;
+  const free = rooms
+    .filter((room) => roomIsFree(room.id, moving, target, placements))
+    // Učionice istog tipa kao dosadašnja prvo.
+    .sort(
+      (a, b) =>
+        Number(b.room_type === type) - Number(a.room_type === type) ||
+        a.name.localeCompare(b.name, "sr-Latn", { numeric: true }),
+    );
+  return free.length > 0 ? { kind: "chooseRoom", rooms: free } : { kind: "invalid" };
+}
+
+function roomLabel(room: Room): string {
+  return [room.name, room.room_type, room.capacity && s.schedule.seats(room.capacity)].filter(Boolean).join(" · ");
 }
 
 type Drag = {
@@ -200,6 +241,7 @@ function Block({
 function Grid({
   schedule,
   placements,
+  rooms,
   shown,
   mode,
   selectedId,
@@ -208,11 +250,13 @@ function Grid({
   schedule: Schedule;
   /** Svi časovi verzije, jer zauzetost zavisi i od onih koji se ne prikazuju. */
   placements: Placement[];
+  /** Sve učionice, za izbor druge kad je dosadašnja zauzeta. */
+  rooms: Room[];
   shown: Placement[];
   mode: Mode;
   selectedId: number;
-  /** Bez ovoga se časovi ne mogu prevlačiti. */
-  onMove?: (placement: Placement, target: Target) => void;
+  /** Bez ovoga se časovi ne mogu prevlačiti. Učionice su ponuđene kad dosadašnja nije slobodna. */
+  onMove?: (placement: Placement, target: Target, rooms: Room[] | null) => void;
 }) {
   const slots = Array.from({ length: schedule.slots_per_day }, (_, slot) => slot);
   const { slotStart, range } = times(schedule);
@@ -282,7 +326,10 @@ function Grid({
       const { target } = current;
       update(null);
       const moved = target && (target.day !== placement.day || target.slot !== placement.start_slot);
-      if (moved && fits(placement, target, busy, schedule.slots_per_day)) onMove?.(placement, target);
+      if (!moved) return;
+      const drop = dropAt(placement, target, busy, placements, rooms, schedule.slots_per_day);
+      if (drop.kind === "move") onMove?.(placement, target, null);
+      if (drop.kind === "chooseRoom") onMove?.(placement, target, drop.rooms);
     }
 
     function onKeyDown(keyEvent: KeyboardEvent) {
@@ -335,7 +382,7 @@ function Grid({
           ))}
           {drag?.target?.day === day && (
             <div
-              className={`drop-preview${fits(drag.placement, drag.target, drag.busy, schedule.slots_per_day) ? "" : " invalid"}`}
+              className={`drop-preview ${dropAt(drag.placement, drag.target, drag.busy, placements, rooms, schedule.slots_per_day).kind}`}
               style={{ "--start": drag.target.slot, "--duration": drag.placement.duration_slots } as CSSProperties}
             />
           )}
@@ -353,6 +400,7 @@ export default function SchedulePage() {
     () => (semester === null ? Promise.resolve(null) : api.schedule(semester.id)),
     [semester?.id],
   );
+  const rooms = useLoad(api.rooms, []);
   const [params, setParams] = useSearchParams();
   // Pomereni časovi, preko onoga što je učitano. Odgovor servera zamenjuje pretpostavku.
   const [moved, setMoved] = useState<Record<number, Placement>>({});
@@ -360,29 +408,55 @@ export default function SchedulePage() {
   const [lastMove, setLastMove] = useState<Placement | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
 
-  /** Pomera čas odmah, pa ga vraća ako server odbije. Vraća da li je pomeranje sačuvano. */
-  async function move(placement: Placement, target: { day: number; slot: number }): Promise<boolean> {
-    setMoveError(null);
-    setMoved((previous) => ({ ...previous, [placement.id]: { ...placement, day: target.day, start_slot: target.slot } }));
+  // Ispuštanje koje čeka izbor učionice.
+  const [roomChoice, setRoomChoice] = useState<{ placement: Placement; target: Target; rooms: Room[] } | null>(null);
+  const [chosenRoom, setChosenRoom] = useState(0);
+
+  /** Pomera čas odmah, pa ga vraća ako server odbije. Vraća poruku greške, ili ništa ako je sačuvano. */
+  async function move(placement: Placement, target: Target, room = placement.room): Promise<string | null> {
+    setMoved((previous) => ({
+      ...previous,
+      [placement.id]: { ...placement, day: target.day, start_slot: target.slot, room },
+    }));
     try {
-      const saved = await api.movePlacement(placement.id, target.day, target.slot);
+      const saved = await api.movePlacement(placement.id, target.day, target.slot, room.id);
       setMoved((previous) => ({ ...previous, [saved.id]: saved }));
-      return true;
+      return null;
     } catch (error) {
       setMoved((previous) => ({ ...previous, [placement.id]: placement }));
-      setMoveError(error instanceof ApiError && error.message ? error.message : s.schedule.moveError);
-      return false;
+      return error instanceof ApiError && error.message ? error.message : s.schedule.moveError;
     }
   }
 
-  async function moveAndRemember(placement: Placement, target: { day: number; slot: number }) {
-    if (await move(placement, target)) setLastMove(placement);
+  async function moveAndRemember(placement: Placement, target: Target, rooms: Room[] | null) {
+    setMoveError(null);
+    if (rooms) {
+      setChosenRoom(rooms[0].id);
+      setRoomChoice({ placement, target, rooms });
+      return;
+    }
+    const error = await move(placement, target);
+    if (error) setMoveError(error);
+    else setLastMove(placement);
+  }
+
+  async function moveToChosenRoom() {
+    if (!roomChoice) return;
+    const room = roomChoice.rooms.find((candidate) => candidate.id === chosenRoom)!;
+    const error = await move(roomChoice.placement, roomChoice.target, { id: room.id, name: room.name });
+    // Dijalog ostaje otvoren i prikazuje razlog.
+    if (error) throw new ApiError(409, error, false);
+    setLastMove(roomChoice.placement);
+    setRoomChoice(null);
   }
 
   async function undo() {
     if (!lastMove) return;
+    setMoveError(null);
     const current = moved[lastMove.id] ?? lastMove;
-    if (await move(current, { day: lastMove.day, slot: lastMove.start_slot })) setLastMove(null);
+    const error = await move(current, { day: lastMove.day, slot: lastMove.start_slot }, lastMove.room);
+    if (error) setMoveError(error);
+    else setLastMove(null);
   }
 
   if (semesters.failed || schedule.failed) {
@@ -464,11 +538,28 @@ export default function SchedulePage() {
       <Grid
         schedule={schedule.data}
         placements={placements}
+        rooms={rooms.data ?? []}
         shown={shown}
         mode={mode}
         selectedId={selectedId}
         onMove={movable ? moveAndRemember : undefined}
       />
+      {roomChoice && (
+        <FormDialog title={s.schedule.chooseRoom} onSave={moveToChosenRoom} onClose={() => setRoomChoice(null)}>
+          <p className="wide">{s.schedule.roomTaken(roomChoice.placement.course.name, roomChoice.placement.room.name)}</p>
+          <div className="wide">
+            <Field label={s.schedule.room}>
+              <select value={chosenRoom} onChange={(event) => setChosenRoom(Number(event.target.value))}>
+                {roomChoice.rooms.map((room) => (
+                  <option key={room.id} value={room.id}>
+                    {roomLabel(room)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </FormDialog>
+      )}
     </>
   );
 }

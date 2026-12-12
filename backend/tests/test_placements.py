@@ -29,8 +29,15 @@ def placements(session: Session) -> dict[tuple[int, int], Placement]:
 LECTURE, EXERCISES_1, EXERCISES_2, DEMO, DRAWING, COMPILERS = (0, 0), (1, 0), (1, 2), (2, 8), (3, 4), (4, 10)
 
 
-def move(client, placement: Placement, day: int, start_slot: int):
-    return client.patch(f"/api/placements/{placement.id}", json={"day": day, "start_slot": start_slot})
+def move(client, placement: Placement, day: int, start_slot: int, room: Room | None = None):
+    body = {"day": day, "start_slot": start_slot}
+    if room is not None:
+        body["room_id"] = room.id
+    return client.patch(f"/api/placements/{placement.id}", json=body)
+
+
+def room(session: Session, name: str) -> Room:
+    return session.scalars(select(Room).where(Room.name == name)).one()
 
 
 def test_class_moves_to_a_free_slot_and_the_move_is_logged(client, session, placements):
@@ -47,7 +54,11 @@ def test_class_moves_to_a_free_slot_and_the_move_is_logged(client, session, plac
     assert (compilers.day, compilers.start_slot) == (0, 5)
     log = session.scalars(select(ChangeLog)).one()
     assert (log.entity, log.entity_id, log.action, log.user_id) == ("placement", compilers.id, "move", None)
-    assert log.details == {"from": {"day": 4, "start_slot": 10}, "to": {"day": 0, "start_slot": 5}}
+    room = compilers.room_id
+    assert log.details == {
+        "from": {"day": 4, "start_slot": 10, "room_id": room},
+        "to": {"day": 0, "start_slot": 5, "room_id": room},
+    }
 
 
 def test_class_may_overlap_its_own_old_slot(client, placements):
@@ -81,7 +92,7 @@ def test_slot_taken_by_the_same_teacher_is_refused(client, session, placements):
 
 def test_slot_taken_in_the_same_room_is_refused(client, session, placements):
     drawing = placements[DRAWING]
-    drawing.room = session.scalars(select(Room).where(Room.name == "Raf 3")).one()
+    drawing.room = room(session, "Raf 3")
     session.flush()
 
     assert move(client, drawing, 1, 0).status_code == 409
@@ -112,3 +123,43 @@ def test_malformed_move_is_rejected(client, placements, body):
 
 def test_unknown_placement_is_not_found(client):
     assert client.patch("/api/placements/999999", json={"day": 0, "start_slot": 0}).status_code == 404
+
+
+def test_class_moves_to_another_room_when_its_own_is_taken(client, session, placements):
+    # Crtanje u utorak 0–3 bi delilo Raf 3 sa vežbama, pa ide u slobodnu učionicu.
+    drawing = placements[DRAWING]
+    drawing.room = room(session, "Raf 3")
+    session.flush()
+    raf_6 = room(session, "Raf 6")
+
+    response = move(client, drawing, 1, 0, raf_6)
+
+    assert response.status_code == 200
+    assert response.json()["room"] == {"id": raf_6.id, "name": "Raf 6"}
+    session.refresh(drawing)
+    assert (drawing.day, drawing.start_slot, drawing.room_id) == (1, 0, raf_6.id)
+    log = session.scalars(select(ChangeLog)).one()
+    assert (log.details["from"]["room_id"], log.details["to"]["room_id"]) == (room(session, "Raf 3").id, raf_6.id)
+
+
+def test_room_taken_in_the_new_slot_is_refused(client, session, placements):
+    # Raf 3 je u utorak 0–4 zauzeta vežbama.
+    assert move(client, placements[COMPILERS], 1, 0, room(session, "Raf 3")).status_code == 409
+
+
+def test_room_can_change_without_changing_the_slot(client, session, placements):
+    compilers = placements[COMPILERS]
+
+    response = move(client, compilers, 4, 10, room(session, "Raf 12"))
+
+    assert response.status_code == 200
+    assert response.json()["room"]["name"] == "Raf 12"
+
+
+def test_unknown_room_is_rejected(client, placements):
+    response = client.patch(
+        f"/api/placements/{placements[COMPILERS].id}", json={"day": 0, "start_slot": 0, "room_id": 999999}
+    )
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Učionica ne postoji."

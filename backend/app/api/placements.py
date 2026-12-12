@@ -1,4 +1,4 @@
-"""Ručno pomeranje časa u drugi termin iste verzije rasporeda."""
+"""Ručno pomeranje časa u drugi termin i učionicu iste verzije rasporeda."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.errors import Conflict, get_or_404
 from app.api.schemas import PlacementMove, PlacementOut
 from app.db import get_session
-from app.models import Allocation, ChangeLog, ClassSession, Placement, ScheduleVersion
+from app.models import Allocation, ChangeLog, ClassSession, Placement, Room, ScheduleVersion
 from app.models.semester import class_session_student_groups
 
 router = APIRouter(tags=["raspored"])
@@ -38,7 +38,7 @@ def placement_out(placement: Placement) -> PlacementOut:
     )
 
 
-def find_overlap(session: Session, placement: Placement, day: int, start_slot: int) -> Placement | None:
+def find_overlap(session: Session, placement: Placement, day: int, start_slot: int, room_id: int) -> Placement | None:
     """Drugi čas iste verzije koji bi u novom terminu delio nastavnika, grupu ili učionicu sa ovim."""
     moved = placement.class_session
     end_slot = start_slot + moved.duration_slots
@@ -56,7 +56,7 @@ def find_overlap(session: Session, placement: Placement, day: int, start_slot: i
             Placement.day == day,
             Placement.start_slot < end_slot,
             Placement.start_slot + ClassSession.duration_slots > start_slot,
-            or_(Placement.room_id == placement.room_id, ClassSession.teacher_id == moved.teacher_id, shares_group),
+            or_(Placement.room_id == room_id, ClassSession.teacher_id == moved.teacher_id, shares_group),
         )
         .order_by(Placement.start_slot, Placement.id)
         .options(*PLACEMENT_DETAILS)
@@ -65,7 +65,7 @@ def find_overlap(session: Session, placement: Placement, day: int, start_slot: i
 
 @router.patch("/placements/{placement_id}", response_model=PlacementOut)
 def move_placement(placement_id: int, data: PlacementMove, session: Session = Depends(get_session)):
-    """Pomera čas u drugi termin. Učionica ostaje ista, a zauzet termin se odbija."""
+    """Pomera čas u drugi termin i, ako je zadata, u drugu učionicu. Zauzet termin se odbija."""
     placement = get_or_404(session, Placement, placement_id, "Smeštaj ne postoji.")
     # Zaključava verziju, da dva istovremena pomeranja ne bi zauzela isti termin.
     version = session.get(ScheduleVersion, placement.schedule_version_id, with_for_update=True)
@@ -77,19 +77,24 @@ def move_placement(placement_id: int, data: PlacementMove, session: Session = De
     if data.start_slot + duration > semester.slots_per_day:
         raise HTTPException(status_code=422, detail="Čas ne staje u dan od izabranog slota.")
 
-    overlap = find_overlap(session, placement, data.day, data.start_slot)
+    room = placement.room if data.room_id is None else session.get(Room, data.room_id)
+    if room is None:
+        raise HTTPException(status_code=422, detail="Učionica ne postoji.")
+    room_id = room.id
+
+    overlap = find_overlap(session, placement, data.day, data.start_slot, room_id)
     if overlap is not None:
         name = overlap.class_session.allocation.course.name
         raise Conflict(f"Termin je zauzet. Preklapa se sa časom „{name}”.")
 
-    before = {"day": placement.day, "start_slot": placement.start_slot}
-    placement.day, placement.start_slot = data.day, data.start_slot
+    before = {"day": placement.day, "start_slot": placement.start_slot, "room_id": placement.room_id}
+    placement.day, placement.start_slot, placement.room = data.day, data.start_slot, room
     session.add(
         ChangeLog(
             entity="placement",
             entity_id=placement.id,
             action="move",
-            details={"from": before, "to": {"day": data.day, "start_slot": data.start_slot}},
+            details={"from": before, "to": {"day": data.day, "start_slot": data.start_slot, "room_id": room_id}},
         )
     )
     session.commit()

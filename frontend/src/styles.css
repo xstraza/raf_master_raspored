@@ -452,6 +452,12 @@ legend {
   pointer-events: none;
 }
 
+/* Termin je slobodan, ali učionica nije: pri ispuštanju se bira druga. */
+.drop-preview.chooseRoom {
+  border-color: #b26a00;
+  background: rgb(178 106 0 / 14%);
+}
+
 .drop-preview.invalid {
   border-color: var(--danger);
   background: rgb(161 38 38 / 14%);

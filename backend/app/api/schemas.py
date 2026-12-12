@@ -113,10 +113,12 @@ class PlacementOut(ApiModel):
 
 
 class PlacementMove(BaseModel):
-    """Novi termin časa. Da li je dan radni i da li čas staje u dan, proverava se uz semestar."""
+    """Novi termin časa i, po želji, nova učionica. Da li je dan radni i da li čas staje u dan, proverava se uz semestar."""
 
     day: Annotated[int, Field(ge=0, le=6)]
     start_slot: Annotated[int, Field(ge=0)]
+    # Bez učionice čas ostaje u svojoj.
+    room_id: int | None = None
 
 
 class ScheduleVersionOut(ApiModel):

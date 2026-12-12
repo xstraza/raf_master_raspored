@@ -158,8 +158,8 @@ export const api = {
   allocations: (semesterId: number, params: { teacher_id?: number | null; course_id?: number | null } = {}) =>
     get<Allocation[]>(`/api/semesters/${semesterId}/allocations`, params),
   schedule: (semesterId: number) => get<Schedule>(`/api/semesters/${semesterId}/schedule`),
-  movePlacement: (id: number, day: number, start_slot: number) =>
-    patch<Placement>(`/api/placements/${id}`, { day, start_slot }),
+  movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
+    patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 
   createTeacher: (input: TeacherInput) => post<Teacher>("/api/teachers", input),
   updateTeacher: (id: number, input: TeacherInput) => patch<Teacher>(`/api/teachers/${id}`, input),

@@ -129,8 +129,13 @@ export const s = {
     noSchedule: "Semestar nema konačnu verziju rasporeda. Prvo uvezite raspored.",
     summary: (version: string, semester: string, sessions: number) =>
       `${version} · ${semester} · Časova nedeljno: ${sessions}`,
-    dragHint: "Čas se pomera prevlačenjem. Dok se čas drži, sivo su prikazani časovi iz drugih rasporeda koji zauzimaju termin. Izmena se odmah čuva u ovoj verziji.",
+    dragHint: "Čas se pomera prevlačenjem. Dok se čas drži, sivo su prikazani časovi istog nastavnika ili istih grupa iz drugih rasporeda. Ako je učionica zauzeta, bira se druga. Izmena se odmah čuva u ovoj verziji.",
     undo: (course: string) => `Poništi poslednje pomeranje (${course})`,
     moveError: "Čas nije mogao da se pomeri.",
+    chooseRoom: "Izbor učionice",
+    roomTaken: (course: string, room: string) =>
+      `Učionica ${room} je zauzeta u tom terminu. Izaberite slobodnu učionicu za čas „${course}”.`,
+    room: "Učionica",
+    seats: (capacity: number) => `${capacity} mesta`,
   },
 };
