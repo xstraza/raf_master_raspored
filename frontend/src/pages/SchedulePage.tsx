@@ -97,11 +97,15 @@ function shareSomething(a: Placement, b: Placement): boolean {
   );
 }
 
-/** Zauzeti slotovi po danu za čas koji se pomera: sve što drugi časovi sa kojima nešto deli zauzimaju. */
-function busySlots(moving: Placement, placements: Placement[]): Map<number, Set<number>> {
+/** Drugi časovi verzije koji ne smeju da se preklope sa časom koji se pomera. */
+function conflictsOf(moving: Placement, placements: Placement[]): Placement[] {
+  return placements.filter((other) => other.id !== moving.id && shareSomething(moving, other));
+}
+
+/** Zauzeti slotovi po danu: sve što časovi u sukobu zauzimaju. */
+function busySlots(conflicts: Placement[]): Map<number, Set<number>> {
   const busy = new Map<number, Set<number>>();
-  for (const other of placements) {
-    if (other.id === moving.id || !shareSomething(moving, other)) continue;
+  for (const other of conflicts) {
     const slots = busy.get(other.day) ?? new Set<number>();
     for (let slot = other.start_slot; slot < other.start_slot + other.duration_slots; slot++) slots.add(slot);
     busy.set(other.day, slots);
@@ -120,7 +124,13 @@ function fits(moving: Placement, target: Target, busy: Map<number, Set<number>>,
   return true;
 }
 
-type Drag = { placement: Placement; busy: Map<number, Set<number>>; target: Target | null };
+type Drag = {
+  placement: Placement;
+  /** Časovi u sukobu koji nisu u ovom prikazu. Dok se čas drži, prikazuju se sivo. */
+  hidden: Placement[];
+  busy: Map<number, Set<number>>;
+  target: Target | null;
+};
 
 /** Koliko piksela miš mora da se pomeri da bi klik postao prevlačenje. */
 const DRAG_THRESHOLD = 4;
@@ -131,6 +141,7 @@ function Block({
   selectedId,
   time,
   dragged,
+  ghost = false,
   onGrab,
 }: {
   item: Positioned;
@@ -138,13 +149,15 @@ function Block({
   selectedId: number;
   time: string;
   dragged: boolean;
+  /** Čas iz drugog prikaza koji zauzima termin. */
+  ghost?: boolean;
   onGrab?: (event: ReactPointerEvent<HTMLElement>, placement: Placement) => void;
 }) {
   const { placement, lane, lanes } = item;
   const link = (to: Mode, id: number) => `?po=${to}&id=${id}`;
   return (
     <article
-      className={`block ${placement.class_type}${onGrab ? " movable" : ""}${dragged ? " dragged" : ""}`}
+      className={`block ${ghost ? "ghost" : placement.class_type}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}`}
       style={
         {
           "--start": placement.start_slot,
@@ -153,7 +166,7 @@ function Block({
           width: `${100 / lanes}%`,
         } as CSSProperties
       }
-      onPointerDown={onGrab && ((event) => onGrab(event, placement))}
+      onPointerDown={onGrab && !ghost ? (event) => onGrab(event, placement) : undefined}
     >
       <strong>{placement.course.name}</strong>
       <span className="block-kind">
@@ -227,7 +240,10 @@ function Grid({
     const grabbed = Math.max(0, Math.min(Math.floor(offset / slotHeight), placement.duration_slots - 1));
     const startX = event.clientX;
     const startY = event.clientY;
-    const busy = busySlots(placement, placements);
+    const conflicts = conflictsOf(placement, placements);
+    const shownIds = new Set(shown.map((item) => item.id));
+    const hidden = conflicts.filter((other) => !shownIds.has(other.id));
+    const busy = busySlots(conflicts);
     let current: Drag | null = null;
 
     function update(next: Drag | null) {
@@ -249,7 +265,7 @@ function Grid({
 
     function onPointerMove(moveEvent: PointerEvent) {
       if (!current && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return;
-      update({ placement, busy, target: targetAt(moveEvent.clientX, moveEvent.clientY, grabbed, placement.duration_slots) });
+      update({ placement, hidden, busy, target: targetAt(moveEvent.clientX, moveEvent.clientY, grabbed, placement.duration_slots) });
     }
 
     function onPointerUp() {
@@ -305,11 +321,7 @@ function Grid({
           className="schedule-column"
           style={{ height: `calc(${slots.length} * var(--slot))` }}
         >
-          {drag &&
-            [...(drag.busy.get(day) ?? [])].map((slot) => (
-              <div key={`busy-${slot}`} className="busy" style={{ "--start": slot } as CSSProperties} />
-            ))}
-          {layout(shown.filter((placement) => placement.day === day)).map((item) => (
+          {layout([...shown, ...(drag?.hidden ?? [])].filter((placement) => placement.day === day)).map((item) => (
             <Block
               key={item.placement.id}
               item={item}
@@ -317,6 +329,7 @@ function Grid({
               selectedId={selectedId}
               time={range(item.placement)}
               dragged={drag?.placement.id === item.placement.id}
+              ghost={drag?.hidden.includes(item.placement) ?? false}
               onGrab={onMove && grab}
             />
           ))}

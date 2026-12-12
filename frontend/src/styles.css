@@ -432,13 +432,11 @@ legend {
   opacity: 0.35;
 }
 
-.busy {
-  position: absolute;
-  top: calc(var(--start) * var(--slot));
-  left: 0;
-  right: 0;
-  height: var(--slot);
-  background: rgb(28 35 48 / 14%);
+/* Čas iz drugog prikaza koji zauzima termin, dok se čas drži. */
+.block.ghost {
+  --block: #e6e8ec;
+  --block-edge: #8a93a1;
+  color: var(--muted);
 }
 
 .drop-preview {
