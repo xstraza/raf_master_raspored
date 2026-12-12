@@ -112,6 +112,13 @@ class PlacementOut(ApiModel):
     student_groups: list[StudentGroupRef]
 
 
+class PlacementMove(BaseModel):
+    """Novi termin časa. Da li je dan radni i da li čas staje u dan, proverava se uz semestar."""
+
+    day: Annotated[int, Field(ge=0, le=6)]
+    start_slot: Annotated[int, Field(ge=0)]
+
+
 class ScheduleVersionOut(ApiModel):
     id: int
     name: str
