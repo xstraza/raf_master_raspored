@@ -110,6 +110,8 @@ Početni katalog:
 - Semestar može da ima više verzija rasporeda. Jedna može da bude označena kao konačna.
 - Raspored se pregleda po grupi, nastavniku i učionici.
 - Korisnik može ručno da pomeri čas u drugi termin ili učionicu. Pomeranje se nikad ne blokira.
+- Čas se pomera prevlačenjem u prikazu po grupi i po nastavniku, i to samo u drugi termin, u istoj učionici. Termin u kom je nastavnik, neka grupa ili učionica časa već zauzeta se odbija. Pomeranje se odmah čuva i može da se poništi. *Prvi korak, dok ne postoji evaluator.*
+- Svako ručno pomeranje se upisuje u evidenciju izmena sa starim i novim terminom.
 - Posle svakog pomeranja sistem odmah prikazuje prekršena tvrda ograničenja kao greške na času i u spisku za celu verziju, a meka kao promenu ukupne ocene.
 - Dok korisnik drži čas, mreža pokazuje koji termini su slobodni, a koji bi napravili konflikt.
 - Korisnik može da zaključa smeštaj.

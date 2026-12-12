@@ -403,3 +403,69 @@ legend {
 .block-groups > span {
   font-weight: 600;
 }
+
+/* Ručno pomeranje časa. */
+.block.movable {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.schedule.dragging,
+.schedule.dragging .block {
+  cursor: grabbing;
+}
+
+/* Dok se čas drži, časovi se ne šire pod mišem i veze u njima ne reaguju. */
+.schedule.dragging .block {
+  pointer-events: none;
+}
+
+.schedule.dragging .block:hover {
+  z-index: auto;
+  min-width: 0;
+  height: calc(var(--duration) * var(--slot));
+  box-shadow: none;
+}
+
+.block.dragged {
+  opacity: 0.35;
+}
+
+.busy {
+  position: absolute;
+  top: calc(var(--start) * var(--slot));
+  left: 0;
+  right: 0;
+  height: var(--slot);
+  background: rgb(28 35 48 / 14%);
+}
+
+.drop-preview {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--start) * var(--slot));
+  left: 2px;
+  right: 2px;
+  height: calc(var(--duration) * var(--slot));
+  border: 2px dashed var(--accent);
+  border-radius: 5px;
+  background: rgb(31 78 140 / 12%);
+  pointer-events: none;
+}
+
+.drop-preview.invalid {
+  border-color: var(--danger);
+  background: rgb(161 38 38 / 14%);
+}
+
+.move-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.move-bar .message {
+  margin: 0;
+}

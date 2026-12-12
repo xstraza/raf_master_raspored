@@ -129,5 +129,8 @@ export const s = {
     noSchedule: "Semestar nema konačnu verziju rasporeda. Prvo uvezite raspored.",
     summary: (version: string, semester: string, sessions: number) =>
       `${version} · ${semester} · Časova nedeljno: ${sessions}`,
+    dragHint: "Čas se pomera prevlačenjem. Sivi termini su zauzeti. Izmena se odmah čuva u ovoj verziji.",
+    undo: (course: string) => `Poništi poslednje pomeranje (${course})`,
+    moveError: "Čas nije mogao da se pomeri.",
   },
 };

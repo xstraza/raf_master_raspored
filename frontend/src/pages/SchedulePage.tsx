@@ -1,7 +1,7 @@
-import type { CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { api, type Placement, type Schedule } from "../api";
+import { api, ApiError, type Placement, type Schedule } from "../api";
 import { Field } from "../components";
 import { s } from "../strings";
 import { useLoad } from "../useLoad";
@@ -88,22 +88,63 @@ function times(schedule: Schedule) {
   };
 }
 
+/** Da li dva časa dele nastavnika, učionicu ili neku grupu, pa ne smeju da se preklope. */
+function shareSomething(a: Placement, b: Placement): boolean {
+  return (
+    a.teacher.id === b.teacher.id ||
+    a.room.id === b.room.id ||
+    a.student_groups.some((group) => b.student_groups.some((other) => other.id === group.id))
+  );
+}
+
+/** Zauzeti slotovi po danu za čas koji se pomera: sve što drugi časovi sa kojima nešto deli zauzimaju. */
+function busySlots(moving: Placement, placements: Placement[]): Map<number, Set<number>> {
+  const busy = new Map<number, Set<number>>();
+  for (const other of placements) {
+    if (other.id === moving.id || !shareSomething(moving, other)) continue;
+    const slots = busy.get(other.day) ?? new Set<number>();
+    for (let slot = other.start_slot; slot < other.start_slot + other.duration_slots; slot++) slots.add(slot);
+    busy.set(other.day, slots);
+  }
+  return busy;
+}
+
+type Target = { day: number; slot: number };
+
+function fits(moving: Placement, target: Target, busy: Map<number, Set<number>>, slotsPerDay: number): boolean {
+  if (target.slot < 0 || target.slot + moving.duration_slots > slotsPerDay) return false;
+  const slots = busy.get(target.day);
+  for (let slot = target.slot; slot < target.slot + moving.duration_slots; slot++) {
+    if (slots?.has(slot)) return false;
+  }
+  return true;
+}
+
+type Drag = { placement: Placement; busy: Map<number, Set<number>>; target: Target | null };
+
+/** Koliko piksela miš mora da se pomeri da bi klik postao prevlačenje. */
+const DRAG_THRESHOLD = 4;
+
 function Block({
   item,
   mode,
   selectedId,
   time,
+  dragged,
+  onGrab,
 }: {
   item: Positioned;
   mode: Mode;
   selectedId: number;
   time: string;
+  dragged: boolean;
+  onGrab?: (event: ReactPointerEvent<HTMLElement>, placement: Placement) => void;
 }) {
   const { placement, lane, lanes } = item;
   const link = (to: Mode, id: number) => `?po=${to}&id=${id}`;
   return (
     <article
-      className={`block ${placement.class_type}`}
+      className={`block ${placement.class_type}${onGrab ? " movable" : ""}${dragged ? " dragged" : ""}`}
       style={
         {
           "--start": placement.start_slot,
@@ -112,19 +153,28 @@ function Block({
           width: `${100 / lanes}%`,
         } as CSSProperties
       }
+      onPointerDown={onGrab && ((event) => onGrab(event, placement))}
     >
       <strong>{placement.course.name}</strong>
       <span className="block-kind">
         {s.allocations.classTypes[placement.class_type]} · {time}
       </span>
-      {mode !== "nastavnik" && <Link to={link("nastavnik", placement.teacher.id)}>{teacherName(placement)}</Link>}
-      {mode !== "ucionica" && <Link to={link("ucionica", placement.room.id)}>{placement.room.name}</Link>}
+      {mode !== "nastavnik" && (
+        <Link to={link("nastavnik", placement.teacher.id)} draggable={false}>
+          {teacherName(placement)}
+        </Link>
+      )}
+      {mode !== "ucionica" && (
+        <Link to={link("ucionica", placement.room.id)} draggable={false}>
+          {placement.room.name}
+        </Link>
+      )}
       <span className="block-groups">
         {placement.student_groups.map((group) =>
           mode === "grupa" && group.id === selectedId ? (
             <span key={group.id}>{group.name}</span>
           ) : (
-            <Link key={group.id} to={link("grupa", group.id)}>
+            <Link key={group.id} to={link("grupa", group.id)} draggable={false}>
               {group.name}
             </Link>
           ),
@@ -134,11 +184,106 @@ function Block({
   );
 }
 
-function Grid({ schedule, shown, mode, selectedId }: { schedule: Schedule; shown: Placement[]; mode: Mode; selectedId: number }) {
+function Grid({
+  schedule,
+  placements,
+  shown,
+  mode,
+  selectedId,
+  onMove,
+}: {
+  schedule: Schedule;
+  /** Svi časovi verzije, jer zauzetost zavisi i od onih koji se ne prikazuju. */
+  placements: Placement[];
+  shown: Placement[];
+  mode: Mode;
+  selectedId: number;
+  /** Bez ovoga se časovi ne mogu prevlačiti. */
+  onMove?: (placement: Placement, target: Target) => void;
+}) {
   const slots = Array.from({ length: schedule.slots_per_day }, (_, slot) => slot);
   const { slotStart, range } = times(schedule);
+  const columns = useRef(new Map<number, HTMLDivElement>());
+  const [drag, setDrag] = useState<Drag | null>(null);
+
+  /** Dan i slot ispod pokazivača, ili ništa ako pokazivač nije nad mrežom. */
+  function targetAt(x: number, y: number, grabbed: number, duration: number): Target | null {
+    for (const [day, column] of columns.current) {
+      const rect = column.getBoundingClientRect();
+      if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
+      const slot = Math.floor(((y - rect.top) / rect.height) * schedule.slots_per_day) - grabbed;
+      return { day, slot: Math.max(0, Math.min(slot, schedule.slots_per_day - duration)) };
+    }
+    return null;
+  }
+
+  function grab(event: ReactPointerEvent<HTMLElement>, placement: Placement) {
+    if (event.button !== 0 || !onMove) return;
+    const column = columns.current.get(placement.day);
+    if (!column) return;
+    const slotHeight = column.getBoundingClientRect().height / schedule.slots_per_day;
+    const offset = event.clientY - event.currentTarget.getBoundingClientRect().top;
+    // Slot časa za koji je uhvaćen, da čas ne skoči pod pokazivač svojim početkom.
+    const grabbed = Math.max(0, Math.min(Math.floor(offset / slotHeight), placement.duration_slots - 1));
+    const startX = event.clientX;
+    const startY = event.clientY;
+    const busy = busySlots(placement, placements);
+    let current: Drag | null = null;
+
+    function update(next: Drag | null) {
+      current = next;
+      setDrag(next);
+    }
+
+    function stop() {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", onKeyDown);
+    }
+
+    function cancel() {
+      stop();
+      update(null);
+    }
+
+    function onPointerMove(moveEvent: PointerEvent) {
+      if (!current && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return;
+      update({ placement, busy, target: targetAt(moveEvent.clientX, moveEvent.clientY, grabbed, placement.duration_slots) });
+    }
+
+    function onPointerUp() {
+      stop();
+      if (!current) return;
+      // Posle prevlačenja klik ne sme da otvori vezu na kojoj je miš pušten.
+      const swallow = (clickEvent: MouseEvent) => {
+        clickEvent.preventDefault();
+        clickEvent.stopPropagation();
+      };
+      window.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+
+      const { target } = current;
+      update(null);
+      const moved = target && (target.day !== placement.day || target.slot !== placement.start_slot);
+      if (moved && fits(placement, target, busy, schedule.slots_per_day)) onMove?.(placement, target);
+    }
+
+    function onKeyDown(keyEvent: KeyboardEvent) {
+      if (keyEvent.key === "Escape") cancel();
+    }
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", onKeyDown);
+  }
+
   return (
-    <div className="schedule" style={{ gridTemplateColumns: `3.5rem repeat(${schedule.days.length}, minmax(0, 1fr))` }}>
+    <div
+      className={`schedule${drag ? " dragging" : ""}`}
+      style={{ gridTemplateColumns: `3.5rem repeat(${schedule.days.length}, minmax(0, 1fr))` }}
+    >
       <div />
       {schedule.days.map((day) => (
         <div key={day} className="schedule-day">
@@ -151,10 +296,36 @@ function Grid({ schedule, shown, mode, selectedId }: { schedule: Schedule; shown
         ))}
       </div>
       {schedule.days.map((day) => (
-        <div key={day} className="schedule-column" style={{ height: `calc(${slots.length} * var(--slot))` }}>
+        <div
+          key={day}
+          ref={(element) => {
+            if (element) columns.current.set(day, element);
+            else columns.current.delete(day);
+          }}
+          className="schedule-column"
+          style={{ height: `calc(${slots.length} * var(--slot))` }}
+        >
+          {drag &&
+            [...(drag.busy.get(day) ?? [])].map((slot) => (
+              <div key={`busy-${slot}`} className="busy" style={{ "--start": slot } as CSSProperties} />
+            ))}
           {layout(shown.filter((placement) => placement.day === day)).map((item) => (
-            <Block key={item.placement.id} item={item} mode={mode} selectedId={selectedId} time={range(item.placement)} />
+            <Block
+              key={item.placement.id}
+              item={item}
+              mode={mode}
+              selectedId={selectedId}
+              time={range(item.placement)}
+              dragged={drag?.placement.id === item.placement.id}
+              onGrab={onMove && grab}
+            />
           ))}
+          {drag?.target?.day === day && (
+            <div
+              className={`drop-preview${fits(drag.placement, drag.target, drag.busy, schedule.slots_per_day) ? "" : " invalid"}`}
+              style={{ "--start": drag.target.slot, "--duration": drag.placement.duration_slots } as CSSProperties}
+            />
+          )}
         </div>
       ))}
     </div>
@@ -170,6 +341,36 @@ export default function SchedulePage() {
     [semester?.id],
   );
   const [params, setParams] = useSearchParams();
+  // Pomereni časovi, preko onoga što je učitano. Odgovor servera zamenjuje pretpostavku.
+  const [moved, setMoved] = useState<Record<number, Placement>>({});
+  // Termin u kom je bio poslednji pomeren čas, za poništavanje.
+  const [lastMove, setLastMove] = useState<Placement | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
+
+  /** Pomera čas odmah, pa ga vraća ako server odbije. Vraća da li je pomeranje sačuvano. */
+  async function move(placement: Placement, target: { day: number; slot: number }): Promise<boolean> {
+    setMoveError(null);
+    setMoved((previous) => ({ ...previous, [placement.id]: { ...placement, day: target.day, start_slot: target.slot } }));
+    try {
+      const saved = await api.movePlacement(placement.id, target.day, target.slot);
+      setMoved((previous) => ({ ...previous, [saved.id]: saved }));
+      return true;
+    } catch (error) {
+      setMoved((previous) => ({ ...previous, [placement.id]: placement }));
+      setMoveError(error instanceof ApiError && error.message ? error.message : s.schedule.moveError);
+      return false;
+    }
+  }
+
+  async function moveAndRemember(placement: Placement, target: { day: number; slot: number }) {
+    if (await move(placement, target)) setLastMove(placement);
+  }
+
+  async function undo() {
+    if (!lastMove) return;
+    const current = moved[lastMove.id] ?? lastMove;
+    if (await move(current, { day: lastMove.day, slot: lastMove.start_slot })) setLastMove(null);
+  }
 
   if (semesters.failed || schedule.failed) {
     return (
@@ -197,10 +398,13 @@ export default function SchedulePage() {
   }
 
   const mode = MODES.find((candidate) => candidate === params.get("po")) ?? "grupa";
-  const choices = options(schedule.data.placements, mode);
+  const placements = schedule.data.placements.map((placement) => moved[placement.id] ?? placement);
+  const choices = options(placements, mode);
+  // U prikazu po učionici se ne pomera: tamo bi se pomeranje svodilo na promenu učionice.
+  const movable = mode !== "ucionica";
   const requested = Number(params.get("id"));
   const selectedId = choices.some((choice) => choice.id === requested) ? requested : (choices[0]?.id ?? 0);
-  const shown = schedule.data.placements.filter((placement) =>
+  const shown = placements.filter((placement) =>
     subjects(placement, mode).some((option) => option.id === selectedId),
   );
 
@@ -233,7 +437,25 @@ export default function SchedulePage() {
         </Field>
       </div>
       <p className="count">{s.schedule.summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
-      <Grid schedule={schedule.data} shown={shown} mode={mode} selectedId={selectedId} />
+      {movable && <p className="message">{s.schedule.dragHint}</p>}
+      {(moveError || lastMove) && (
+        <div className="move-bar">
+          {moveError && <p className="message error">{moveError}</p>}
+          {lastMove && (
+            <button type="button" onClick={undo}>
+              {s.schedule.undo(lastMove.course.name)}
+            </button>
+          )}
+        </div>
+      )}
+      <Grid
+        schedule={schedule.data}
+        placements={placements}
+        shown={shown}
+        mode={mode}
+        selectedId={selectedId}
+        onMove={movable ? moveAndRemember : undefined}
+      />
     </>
   );
 }
