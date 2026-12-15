@@ -102,3 +102,28 @@ export function dropInRoom(
   const differs = target.roomId !== moving.room.id && current !== null && next !== null && current !== next;
   return { kind: "move", warning: differs ? { roomType: next } : null };
 }
+
+/**
+ * Dani u koje čas može da se pomeri: postoji sat u kom su nastavnik i grupe
+ * slobodni i bar jedna učionica slobodna za ceo čas. Tip učionice se ne
+ * gleda, jer je to samo upozorenje.
+ */
+export function openDays(
+  moving: Placement,
+  busy: Map<number, Set<number>>,
+  placements: Placement[],
+  rooms: Room[],
+  days: number[],
+  slotsPerDay: number,
+): Set<number> {
+  const open = new Set<number>();
+  for (const day of days) {
+    for (let slot = 0; slot + moving.duration_slots <= slotsPerDay && !open.has(day); slot++) {
+      const target = { day, slot };
+      if (fits(moving, target, busy, slotsPerDay) && rooms.some((room) => roomIsFree(room.id, moving, target, placements))) {
+        open.add(day);
+      }
+    }
+  }
+  return open;
+}

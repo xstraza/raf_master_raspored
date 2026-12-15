@@ -11,7 +11,7 @@ import { clock, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
-import { DayGrid, DayTabs, HourPanel, type MoveInRoom } from "./DayView";
+import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
 import { FilterChips, WeekView } from "./WeekView";
 
 const MODES = ["grupa", "nastavnik", "ucionica"] as const;
@@ -339,6 +339,8 @@ export default function SchedulePage() {
   const [moveError, setMoveError] = useState<string | null>(null);
   // Pomeranje je sačuvano, ali uz upozorenje, na primer za učionicu drugog tipa.
   const [moveWarning, setMoveWarning] = useState<string | null>(null);
+  // Čas koji se drži u mreži dana, da bi kartice dana mogle da ga prime.
+  const [dayDrag, setDayDrag] = useState<DragDays | null>(null);
 
   // Ispuštanje koje čeka izbor učionice.
   const [roomChoice, setRoomChoice] = useState<{ placement: Placement; target: Target; rooms: Room[] } | null>(null);
@@ -485,7 +487,12 @@ export default function SchedulePage() {
         <div className="filters">
           {viewSwitch}
           <Field label={s.schedule.day.show}>
-            <DayTabs schedule={schedule.data} day={day} onSelect={(nextDay) => open(nextDay, nextDay === null ? null : slot)} />
+            <DayTabs
+              schedule={schedule.data}
+              day={day}
+              onSelect={(nextDay) => open(nextDay, nextDay === null ? null : slot)}
+              dragging={dayDrag}
+            />
           </Field>
         </div>
         <FilterChips placements={placements} filter={filter} onChange={(next) => setParams(writeFilter(params, next))} />
@@ -518,6 +525,7 @@ export default function SchedulePage() {
               filter={filter}
               onSelectSlot={(nextSlot) => open(day, nextSlot)}
               onMove={moveInRoom}
+              onDragChange={setDayDrag}
             />
             {slot !== null && (
               <HourPanel

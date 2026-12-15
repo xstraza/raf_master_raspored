@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Placement, Room } from "./api";
-import { busySlots, conflictsOf, dropAt, dropInRoom } from "./scheduleRules";
+import { busySlots, conflictsOf, dropAt, dropInRoom, openDays } from "./scheduleRules";
 import { group, placement } from "./testing";
 
 function room(id: number, roomType: string | null): Room {
@@ -89,5 +89,31 @@ describe("dropInRoom", () => {
   it("refuses a slot that does not fit in the day", () => {
     expect(drop(0, 11, lab.id)).toEqual({ kind: "invalid", reason: "outside" });
     expect(drop(0, -1, lab.id)).toEqual({ kind: "invalid", reason: "outside" });
+  });
+});
+
+describe("openDays", () => {
+  it("leaves out a day where the teacher or groups are busy all day", () => {
+    // Grupa 101 je u sredu zauzeta ceo dan.
+    const wholeDay = withTeacher(placement([g101], { day: 2, start: 0, duration: 12, roomId: hall.id }), 5);
+    const items = [...all, wholeDay];
+    const result = openDays(moving, busySlots(conflictsOf(moving, items)), items, rooms, [0, 1, 2, 3], 12);
+    expect(result).toEqual(new Set([0, 1, 3]));
+  });
+
+  it("leaves out a day where every room is taken whenever the people are free", () => {
+    const fullRooms = rooms.map((each) =>
+      withTeacher(placement([group(`x${each.id}`, "SI", 1)], { day: 3, start: 0, duration: 12, roomId: each.id }), 10 + each.id),
+    );
+    const items = [moving, ...fullRooms];
+    expect(openDays(moving, busySlots(conflictsOf(moving, items)), items, rooms, [0, 3], 12)).toEqual(new Set([0]));
+  });
+
+  it("needs the whole class to fit in the day", () => {
+    const g501 = group("501", "RN", 4);
+    const long = withTeacher(placement([g501], { duration: 12, roomId: lab.id }), 20);
+    const busyMorning = withTeacher(placement([g501], { day: 1, start: 0, duration: 1, roomId: hall.id }), 21);
+    const items = [long, busyMorning];
+    expect(openDays(long, busySlots(conflictsOf(long, items)), items, rooms, [0, 1], 12)).toEqual(new Set([0]));
   });
 });
