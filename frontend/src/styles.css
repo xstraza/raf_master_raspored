@@ -350,21 +350,25 @@ legend {
   gap: 0.1rem;
   padding: 0.3rem 0.45rem;
   border: 1px solid white;
-  border-left: 4px solid var(--block-edge);
+  border-left: 2px solid var(--block-edge);
   border-radius: 5px;
   background: var(--block);
   line-height: 1.25;
   overflow: hidden;
+  /* Čas bez poznatog programa. Boju programa i godine postavlja colors.ts. */
+  --block: #e6e8ec;
+  --block-edge: #6b7482;
 }
 
+/* Predavanja imaju debelu ivicu, vežbe tanku. */
 .block.lecture {
-  --block: #dde8f6;
-  --block-edge: #1f4e8c;
+  border-left-width: 6px;
 }
 
-.block.exercise {
-  --block: #e2f1e4;
-  --block-edge: #2e7d4f;
+/* Čas više programa ili godina. */
+.block.mixed,
+.swatch.mixed {
+  background: repeating-linear-gradient(135deg, #eceef2 0 6px, #d6dae1 6px 12px);
 }
 
 /* Kratak ili uzak čas ne staje ceo. Pod mišem se širi koliko mu treba. */
@@ -380,8 +384,9 @@ legend {
   font-size: 0.82rem;
 }
 
+/* Prigušen, ali čitljiv i na tamnijim bojama godina. */
 .block-kind {
-  color: var(--muted);
+  color: rgb(28 35 48 / 75%);
 }
 
 .block a {
@@ -437,6 +442,44 @@ legend {
   --block: #e6e8ec;
   --block-edge: #8a93a1;
   color: var(--muted);
+  opacity: 0.8;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.1rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.swatch {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.3rem;
+  height: 1.3rem;
+  border-radius: 3px;
+  background: var(--block, #e6e8ec);
+  color: var(--text);
+  font-size: 0.72rem;
+}
+
+.swatch.lecture,
+.swatch.exercise {
+  background: #e6e8ec;
+  border-left: 6px solid #6b7482;
+}
+
+.swatch.exercise {
+  border-left-width: 2px;
 }
 
 .drop-preview {

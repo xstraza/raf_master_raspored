@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointer
 import { Link, useSearchParams } from "react-router";
 
 import { api, ApiError, type Placement, type Room, type Schedule } from "../api";
+import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
 import { Field, FormDialog } from "../components";
 import { s } from "../strings";
 import { useLoad } from "../useLoad";
@@ -196,11 +197,13 @@ function Block({
 }) {
   const { placement, lane, lanes } = item;
   const link = (to: Mode, id: number) => `?po=${to}&id=${id}`;
+  const color = colorStyle(colorKey(placement));
   return (
     <article
-      className={`block ${ghost ? "ghost" : placement.class_type}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}`}
+      className={`block ${placement.class_type} ${ghost ? "ghost" : color.className}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}`}
       style={
         {
+          ...(ghost ? {} : color.style),
           "--start": placement.start_slot,
           "--duration": placement.duration_slots,
           left: `${(lane / lanes) * 100}%`,
@@ -235,6 +238,41 @@ function Block({
         )}
       </span>
     </article>
+  );
+}
+
+/** Šta boje znače: nijansa je program, svetlina godina, debela ivica predavanja. */
+function Legend({ placements }: { placements: Placement[] }) {
+  const swatch = (program: string, year: number | null) => colorStyle({ kind: "program", program, year }).style;
+  return (
+    <div className="legend" aria-label={s.schedule.legend.title}>
+      {programsIn(placements).map((program) => (
+        <span key={program} className="legend-item">
+          <strong style={{ color: `hsl(${hue(program)} 55% 32%)` }}>{program}</strong>
+          {hasYears(program) ? (
+            YEARS.map((year) => (
+              <span key={year} className="swatch" style={swatch(program, year)} title={s.schedule.legend.year(year)}>
+                {year}
+              </span>
+            ))
+          ) : (
+            <span className="swatch" style={swatch(program, null)} />
+          )}
+        </span>
+      ))}
+      <span className="legend-item">
+        <span className="swatch mixed" />
+        {s.schedule.legend.mixed}
+      </span>
+      <span className="legend-item">
+        <span className="swatch lecture" />
+        {s.schedule.legend.lecture}
+      </span>
+      <span className="legend-item">
+        <span className="swatch exercise" />
+        {s.schedule.legend.exercise}
+      </span>
+    </div>
   );
 }
 
@@ -525,6 +563,7 @@ export default function SchedulePage() {
       </div>
       <p className="count">{s.schedule.summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
       {movable && <p className="message">{s.schedule.dragHint}</p>}
+      <Legend placements={placements} />
       {(moveError || lastMove) && (
         <div className="move-bar">
           {moveError && <p className="message error">{moveError}</p>}

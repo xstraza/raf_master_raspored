@@ -137,5 +137,12 @@ export const s = {
       `Učionica ${room} je zauzeta u tom terminu. Izaberite slobodnu učionicu za čas „${course}”.`,
     room: "Učionica",
     seats: (capacity: number) => `${capacity} mesta`,
+    legend: {
+      title: "Značenje boja",
+      year: (year: number) => `${year}. godina`,
+      mixed: "Više programa ili godina",
+      lecture: "Predavanja",
+      exercise: "Vežbe",
+    },
   },
 };
