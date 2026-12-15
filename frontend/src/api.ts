@@ -77,6 +77,9 @@ export type Allocation = {
   class_sessions: ClassSession[];
 };
 
+/** Grupa na času. Ponovci nemaju ni program ni godinu. */
+export type PlacementGroup = Pick<StudentGroup, "id" | "name" | "study_program" | "study_year">;
+
 export type Placement = {
   id: number;
   /** 0 je ponedeljak. */
@@ -85,10 +88,10 @@ export type Placement = {
   start_slot: number;
   duration_slots: number;
   class_type: ClassType;
-  course: { id: number; name: string };
+  course: CourseRef;
   teacher: TeacherRef;
   room: { id: number; name: string };
-  student_groups: { id: number; name: string }[];
+  student_groups: PlacementGroup[];
 };
 
 /** Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje. */

@@ -109,6 +109,13 @@ Početni katalog:
 
 - Semestar može da ima više verzija rasporeda. Jedna može da bude označena kao konačna.
 - Raspored se pregleda po grupi, nastavniku i učionici.
+- Zbirni prikaz (prikaz „Sve”) pokazuje ceo raspored u tri nivoa:
+  - nedelja: za svaki dan i sat broj zauzetih učionica od ukupnog broja, sa upozorenjem kad je zgrada puna ili skoro puna i trakom boja onih koji tada imaju nastavu;
+  - dan: učionice su redovi, a sati kolone, grupisane po zgradi;
+  - sat: spisak svih časova u tom satu i spisak slobodnih učionica.
+- U zbirnom prikazu raspored se filtrira po studijskom programu i godini. Časovi koji ne odgovaraju filteru su prigušeni, ali se ne kriju, jer i dalje zauzimaju učionicu.
+- U prikazu dana čas se prevlačenjem pomera u drugi sat i drugu učionicu odjednom, a zadržavanjem nad karticom dana u drugi dan. Zauzet nastavnik, grupa ili učionica se odbija. Učionica drugog tipa je samo upozorenje.
+- U svim prikazima boja časa kaže čiji je: nijansa je studijski program, a svetlina godina. Čas više programa ili godina je prugast. Ponovci se pri tome ne računaju, osim kad na času nema drugih grupa; tada boju određuju program i semestar predmeta. Predavanja imaju debelu levu ivicu.
 - Korisnik može ručno da pomeri čas u drugi termin ili učionicu. Pomeranje se nikad ne blokira.
 - Čas se pomera prevlačenjem u prikazu po grupi i po nastavniku. Termin u kom je nastavnik ili neka grupa časa već zauzeta se odbija. Ako je u novom terminu zauzeta samo učionica, korisnik bira jednu od slobodnih učionica. Pomeranje se odmah čuva i može da se poništi. *Prvi korak, dok ne postoji evaluator.*
 - Svako ručno pomeranje se upisuje u evidenciju izmena sa starim i novim terminom i učionicom.

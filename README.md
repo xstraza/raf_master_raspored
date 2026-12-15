@@ -76,6 +76,7 @@ Frontend traži Node 22 (vidi `frontend/.nvmrc`):
 ```bash
 cd frontend
 npm ci
+npm test
 npm run dev
 ```
 
@@ -84,6 +85,6 @@ npm run dev
 | Putanja | Sadržaj |
 |---|---|
 | `backend/` | API: FastAPI, SQLAlchemy, Alembic migracije, pytest testovi |
-| `frontend/` | Veb interfejs: React, TypeScript, Vite |
+| `frontend/` | Veb interfejs: React, TypeScript, Vite, Vitest testovi |
 | `docs/` | Specifikacija |
 | `data/` | Lokalni fajlovi sa podacima, nisu u repozitorijumu |
