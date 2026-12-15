@@ -1031,3 +1031,30 @@ main:has(.day-view) {
 .day-preview.warning span {
   background: #b26a00;
 }
+
+/* Kartice dana dok se čas drži: zadržavanje otvara dan. */
+.day-tabs.dragging button:not(:disabled) {
+  cursor: grabbing;
+}
+
+.day-tabs.dragging button:not(.primary):not(:disabled) {
+  border-style: dashed;
+  border-color: var(--accent);
+}
+
+.day-tabs button.blocked {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+
+/* Kartica se puni dok se čas drži nad njom, pa se dan otvori. */
+.day-tabs button.pending {
+  background: linear-gradient(rgb(31 78 140 / 22%), rgb(31 78 140 / 22%)) no-repeat left / 0 100%, white;
+  animation: tab-fill 400ms linear forwards;
+}
+
+@keyframes tab-fill {
+  to {
+    background-size: 100% 100%, auto;
+  }
+}

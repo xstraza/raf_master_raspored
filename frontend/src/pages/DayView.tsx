@@ -1,11 +1,11 @@
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router";
 
 import type { Placement, Room, Schedule } from "../api";
 import { colorKey, colorStyle } from "../colors";
 import { buildings, hour } from "../day";
 import { trackDrag } from "../drag";
-import { busySlots, conflictsOf, dropInRoom, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
+import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
@@ -20,33 +20,88 @@ function hourRange(schedule: Schedule, start: number, end: number): string {
   return `${clock(slotMinute(schedule, start))}–${clock(slotMinute(schedule, end))}`;
 }
 
-/** Kartice zbirnog prikaza: nedelja i dani. */
+/** Koliko dugo se čas drži nad karticom dana pre nego što se dan otvori. */
+const TAB_HOVER_MS = 400;
+
+/** Dok se čas drži: dani u koje može da se pomeri. */
+export type DragDays = { open: Set<number> };
+
+/**
+ * Kartice zbirnog prikaza: nedelja i dani. Dok se čas drži, zadržavanje nad
+ * karticom dana otvara taj dan, a dani u koje čas ne može su prigušeni.
+ */
 export function DayTabs({
   schedule,
   day,
   onSelect,
+  dragging = null,
 }: {
   schedule: Schedule;
   day: number | null;
   onSelect: (day: number | null) => void;
+  dragging?: DragDays | null;
 }) {
+  const timer = useRef<number | null>(null);
+  const [pending, setPending] = useState<number | null>(null);
+
+  function clear() {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    setPending(null);
+  }
+
+  // Kad se čas pusti, započeto otvaranje dana se zaboravlja.
+  useEffect(() => {
+    if (!dragging) clear();
+  }, [dragging]);
+
+  function enter(candidate: number) {
+    if (!dragging || candidate === day) return;
+    clear();
+    setPending(candidate);
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      setPending(null);
+      onSelect(candidate);
+    }, TAB_HOVER_MS);
+  }
+
   return (
-    <div className="segmented day-tabs" role="tablist">
-      <button type="button" role="tab" aria-selected={day === null} className={day === null ? "primary" : undefined} onClick={() => onSelect(null)}>
+    <div className={`segmented day-tabs${dragging ? " dragging" : ""}`} role="tablist">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={day === null}
+        className={day === null ? "primary" : undefined}
+        // Dok se čas drži, nedelja se ne otvara, jer bi prevlačenje izgubilo mrežu.
+        disabled={dragging !== null}
+        onClick={() => onSelect(null)}
+      >
         {s.schedule.day.week}
       </button>
-      {schedule.days.map((candidate) => (
-        <button
-          key={candidate}
-          type="button"
-          role="tab"
-          aria-selected={day === candidate}
-          className={day === candidate ? "primary" : undefined}
-          onClick={() => onSelect(candidate)}
-        >
-          {s.schedule.days[candidate]}
-        </button>
-      ))}
+      {schedule.days.map((candidate) => {
+        const blocked = dragging !== null && !dragging.open.has(candidate);
+        const classes = [
+          day === candidate ? "primary" : "",
+          blocked ? "blocked" : "",
+          pending === candidate ? "pending" : "",
+        ].filter(Boolean);
+        return (
+          <button
+            key={candidate}
+            type="button"
+            role="tab"
+            aria-selected={day === candidate}
+            className={classes.join(" ") || undefined}
+            title={blocked ? s.schedule.day.dayBlocked : dragging ? s.schedule.day.dayOpen : undefined}
+            onClick={() => onSelect(candidate)}
+            onPointerEnter={() => enter(candidate)}
+            onPointerLeave={clear}
+          >
+            {s.schedule.days[candidate]}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -129,6 +184,7 @@ export function DayGrid({
   filter,
   onSelectSlot,
   onMove,
+  onDragChange,
 }: {
   schedule: Schedule;
   placements: Placement[];
@@ -139,6 +195,8 @@ export function DayGrid({
   onSelectSlot: (slot: number | null) => void;
   /** Bez ovoga se časovi ne mogu prevlačiti. */
   onMove?: MoveInRoom;
+  /** Javlja kad čas počne i prestane da se drži, da bi kartice dana mogle da prime čas. */
+  onDragChange?: (dragging: DragDays | null) => void;
 }) {
   const slotsPerDay = schedule.slots_per_day;
   const slots = Array.from({ length: slotsPerDay }, (_, index) => index);
@@ -146,6 +204,9 @@ export function DayGrid({
   const highlight = slot !== null && <div className="day-highlight" style={{ "--slot-index": slot } as CSSProperties} />;
   const tracks = useRef(new Map<number, HTMLDivElement>());
   const [drag, setDrag] = useState<DayDrag | null>(null);
+  // Dan se može promeniti dok se čas drži, a prevlačenje pamti funkcije iz trenutka kad je čas uhvaćen.
+  const dayRef = useRef(day);
+  dayRef.current = day;
 
   const judge = (current: DayDrag, target: RoomTarget) =>
     dropInRoom(current.placement, target, current.busy, placements, rooms, slotsPerDay);
@@ -156,7 +217,7 @@ export function DayGrid({
       const rect = track.getBoundingClientRect();
       if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
       const at = Math.floor(((x - rect.left) / rect.width) * slotsPerDay) - grabbed;
-      return { day, slot: Math.max(0, Math.min(at, slotsPerDay - duration)), roomId };
+      return { day: dayRef.current, slot: Math.max(0, Math.min(at, slotsPerDay - duration)), roomId };
     }
     return null;
   }
@@ -171,20 +232,30 @@ export function DayGrid({
     const grabbed = Math.max(0, Math.min(Math.floor(offset / slotWidth), placement.duration_slots - 1));
     const busy = busySlots(conflictsOf(placement, placements));
     let current: DayDrag = { placement, busy, target: null };
+    let started = false;
+
+    function end() {
+      setDrag(null);
+      onDragChange?.(null);
+    }
 
     trackDrag(event, {
       move(x, y) {
+        if (!started) {
+          started = true;
+          onDragChange?.({ open: openDays(placement, busy, placements, rooms, schedule.days, slotsPerDay) });
+        }
         current = { ...current, target: targetAt(x, y, grabbed, placement.duration_slots) };
         setDrag(current);
       },
-      cancel() {
-        setDrag(null);
-      },
+      cancel: end,
       drop() {
-        setDrag(null);
+        end();
         const { target } = current;
         if (!target) return;
-        if (target.slot === placement.start_slot && target.roomId === placement.room.id) return;
+        const same =
+          target.day === placement.day && target.slot === placement.start_slot && target.roomId === placement.room.id;
+        if (same) return;
         const drop = judge(current, target);
         const room = rooms.find((candidate) => candidate.id === target.roomId);
         if (drop.kind !== "move" || !room) return;
@@ -248,7 +319,7 @@ export function DayGrid({
                       onGrab={onMove && grab}
                     />
                   ))}
-                {preview && preview.target.roomId === room.id && (
+                {preview && preview.target.day === day && preview.target.roomId === room.id && (
                   <div
                     className={`day-preview ${preview.drop.kind === "move" ? (preview.drop.warning ? "warning" : "move") : "invalid"}`}
                     style={
