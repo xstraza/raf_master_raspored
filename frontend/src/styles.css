@@ -954,3 +954,80 @@ main:has(.day-view) {
 .hour-free small {
   color: var(--muted);
 }
+
+/* Pomeranje u mreži dana. */
+.message.warning {
+  color: #8a5300;
+}
+
+.bar.movable {
+  cursor: grab;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.day-grid.dragging,
+.day-grid.dragging .bar {
+  cursor: grabbing;
+}
+
+/* Dok se čas drži, trake ne pokazuju opis i veze u njima ne reaguju. */
+.day-grid.dragging .bar {
+  pointer-events: none;
+}
+
+.day-grid.dragging .bar-details {
+  display: none;
+}
+
+.bar.dragged {
+  opacity: 0.35;
+}
+
+/* Sat u kom je nastavnik ili grupa časa koji se drži zauzeta. */
+.busy-band {
+  position: absolute;
+  inset: 0 auto 0 calc(var(--slot-index) * 100% / var(--slots));
+  z-index: 1;
+  width: calc(100% / var(--slots));
+  background: rgb(161 38 38 / 13%);
+  pointer-events: none;
+}
+
+.day-preview {
+  position: absolute;
+  inset: 2px auto 2px calc(var(--slot-index) * 100% / var(--slots));
+  z-index: 2;
+  width: calc(var(--duration) * 100% / var(--slots));
+  border: 2px dashed var(--accent);
+  border-radius: 4px;
+  background: rgb(31 78 140 / 14%);
+  pointer-events: none;
+}
+
+.day-preview.warning {
+  border-color: #b26a00;
+  background: rgb(178 106 0 / 16%);
+}
+
+.day-preview.invalid {
+  border-color: var(--danger);
+  background: rgb(161 38 38 / 16%);
+}
+
+/* Razlog ili upozorenje, iznad pregleda. */
+.day-preview span {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: -2px;
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  background: var(--danger);
+  color: white;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.day-preview.warning span {
+  background: #b26a00;
+}

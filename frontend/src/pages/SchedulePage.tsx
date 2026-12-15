@@ -3,13 +3,15 @@ import { Link, useSearchParams } from "react-router";
 
 import { api, ApiError, type Placement, type Room, type Schedule } from "../api";
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
+import { trackDrag } from "../drag";
+import { busySlots, conflictsOf, dropAt, type Target } from "../scheduleRules";
 import { Field, FormDialog } from "../components";
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
-import { DayGrid, DayTabs, HourPanel } from "./DayView";
+import { DayGrid, DayTabs, HourPanel, type MoveInRoom } from "./DayView";
 import { FilterChips, WeekView } from "./WeekView";
 
 const MODES = ["grupa", "nastavnik", "ucionica"] as const;
@@ -90,79 +92,6 @@ function times(schedule: Schedule) {
   };
 }
 
-/** Da li dva časa dele nastavnika ili neku grupu, pa ne smeju da se preklope ni u kojoj učionici. */
-function sharePeople(a: Placement, b: Placement): boolean {
-  return (
-    a.teacher.id === b.teacher.id ||
-    a.student_groups.some((group) => b.student_groups.some((other) => other.id === group.id))
-  );
-}
-
-/** Drugi časovi verzije koji ne smeju da se preklope sa časom koji se pomera. */
-function conflictsOf(moving: Placement, placements: Placement[]): Placement[] {
-  return placements.filter((other) => other.id !== moving.id && sharePeople(moving, other));
-}
-
-/** Zauzeti slotovi po danu: sve što časovi u sukobu zauzimaju. */
-function busySlots(conflicts: Placement[]): Map<number, Set<number>> {
-  const busy = new Map<number, Set<number>>();
-  for (const other of conflicts) {
-    const slots = busy.get(other.day) ?? new Set<number>();
-    for (let slot = other.start_slot; slot < other.start_slot + other.duration_slots; slot++) slots.add(slot);
-    busy.set(other.day, slots);
-  }
-  return busy;
-}
-
-type Target = { day: number; slot: number };
-
-function fits(moving: Placement, target: Target, busy: Map<number, Set<number>>, slotsPerDay: number): boolean {
-  if (target.slot < 0 || target.slot + moving.duration_slots > slotsPerDay) return false;
-  const slots = busy.get(target.day);
-  for (let slot = target.slot; slot < target.slot + moving.duration_slots; slot++) {
-    if (slots?.has(slot)) return false;
-  }
-  return true;
-}
-
-/** Da li je učionica slobodna za ceo čas u novom terminu. */
-function roomIsFree(roomId: number, moving: Placement, target: Target, placements: Placement[]): boolean {
-  const end = target.slot + moving.duration_slots;
-  return !placements.some(
-    (other) =>
-      other.id !== moving.id &&
-      other.room.id === roomId &&
-      other.day === target.day &&
-      other.start_slot < end &&
-      other.start_slot + other.duration_slots > target.slot,
-  );
-}
-
-/** Ishod ispuštanja: čas ide u svoju učionicu, bira se druga, ili termin ne može. */
-type Drop = { kind: "move" } | { kind: "chooseRoom"; rooms: Room[] } | { kind: "invalid" };
-
-function dropAt(
-  moving: Placement,
-  target: Target,
-  busy: Map<number, Set<number>>,
-  placements: Placement[],
-  rooms: Room[],
-  slotsPerDay: number,
-): Drop {
-  if (!fits(moving, target, busy, slotsPerDay)) return { kind: "invalid" };
-  if (roomIsFree(moving.room.id, moving, target, placements)) return { kind: "move" };
-  const type = rooms.find((room) => room.id === moving.room.id)?.room_type ?? null;
-  const free = rooms
-    .filter((room) => roomIsFree(room.id, moving, target, placements))
-    // Učionice istog tipa kao dosadašnja prvo.
-    .sort(
-      (a, b) =>
-        Number(b.room_type === type) - Number(a.room_type === type) ||
-        a.name.localeCompare(b.name, "sr-Latn", { numeric: true }),
-    );
-  return free.length > 0 ? { kind: "chooseRoom", rooms: free } : { kind: "invalid" };
-}
-
 function roomLabel(room: Room): string {
   return [room.name, room.room_type, room.capacity && s.schedule.seats(room.capacity)].filter(Boolean).join(" · ");
 }
@@ -174,9 +103,6 @@ type Drag = {
   busy: Map<number, Set<number>>;
   target: Target | null;
 };
-
-/** Koliko piksela miš mora da se pomeri da bi klik postao prevlačenje. */
-const DRAG_THRESHOLD = 4;
 
 function Block({
   item,
@@ -321,64 +247,29 @@ function Grid({
     const offset = event.clientY - event.currentTarget.getBoundingClientRect().top;
     // Slot časa za koji je uhvaćen, da čas ne skoči pod pokazivač svojim početkom.
     const grabbed = Math.max(0, Math.min(Math.floor(offset / slotHeight), placement.duration_slots - 1));
-    const startX = event.clientX;
-    const startY = event.clientY;
     const conflicts = conflictsOf(placement, placements);
     const shownIds = new Set(shown.map((item) => item.id));
     const hidden = conflicts.filter((other) => !shownIds.has(other.id));
     const busy = busySlots(conflicts);
-    let current: Drag | null = null;
+    let target: Target | null = null;
 
-    function update(next: Drag | null) {
-      current = next;
-      setDrag(next);
-    }
-
-    function stop() {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("keydown", onKeyDown);
-    }
-
-    function cancel() {
-      stop();
-      update(null);
-    }
-
-    function onPointerMove(moveEvent: PointerEvent) {
-      if (!current && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < DRAG_THRESHOLD) return;
-      update({ placement, hidden, busy, target: targetAt(moveEvent.clientX, moveEvent.clientY, grabbed, placement.duration_slots) });
-    }
-
-    function onPointerUp() {
-      stop();
-      if (!current) return;
-      // Posle prevlačenja klik ne sme da otvori vezu na kojoj je miš pušten.
-      const swallow = (clickEvent: MouseEvent) => {
-        clickEvent.preventDefault();
-        clickEvent.stopPropagation();
-      };
-      window.addEventListener("click", swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
-
-      const { target } = current;
-      update(null);
-      const moved = target && (target.day !== placement.day || target.slot !== placement.start_slot);
-      if (!moved) return;
-      const drop = dropAt(placement, target, busy, placements, rooms, schedule.slots_per_day);
-      if (drop.kind === "move") onMove?.(placement, target, null);
-      if (drop.kind === "chooseRoom") onMove?.(placement, target, drop.rooms);
-    }
-
-    function onKeyDown(keyEvent: KeyboardEvent) {
-      if (keyEvent.key === "Escape") cancel();
-    }
-
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
-    window.addEventListener("pointercancel", cancel);
-    window.addEventListener("keydown", onKeyDown);
+    trackDrag(event, {
+      move(x, y) {
+        target = targetAt(x, y, grabbed, placement.duration_slots);
+        setDrag({ placement, hidden, busy, target });
+      },
+      cancel() {
+        setDrag(null);
+      },
+      drop() {
+        setDrag(null);
+        const moved = target && (target.day !== placement.day || target.slot !== placement.start_slot);
+        if (!target || !moved) return;
+        const drop = dropAt(placement, target, busy, placements, rooms, schedule.slots_per_day);
+        if (drop.kind === "move") onMove?.(placement, target, null);
+        if (drop.kind === "chooseRoom") onMove?.(placement, target, drop.rooms);
+      },
+    });
   }
 
   return (
@@ -446,6 +337,8 @@ export default function SchedulePage() {
   // Termin u kom je bio poslednji pomeren čas, za poništavanje.
   const [lastMove, setLastMove] = useState<Placement | null>(null);
   const [moveError, setMoveError] = useState<string | null>(null);
+  // Pomeranje je sačuvano, ali uz upozorenje, na primer za učionicu drugog tipa.
+  const [moveWarning, setMoveWarning] = useState<string | null>(null);
 
   // Ispuštanje koje čeka izbor učionice.
   const [roomChoice, setRoomChoice] = useState<{ placement: Placement; target: Target; rooms: Room[] } | null>(null);
@@ -469,6 +362,7 @@ export default function SchedulePage() {
 
   async function moveAndRemember(placement: Placement, target: Target, rooms: Room[] | null) {
     setMoveError(null);
+    setMoveWarning(null);
     if (rooms) {
       setChosenRoom(rooms[0].id);
       setRoomChoice({ placement, target, rooms });
@@ -478,6 +372,19 @@ export default function SchedulePage() {
     if (error) setMoveError(error);
     else setLastMove(placement);
   }
+
+  /** Pomeranje iz mreže dana, gde se učionica bira samim ispuštanjem. */
+  const moveInRoom: MoveInRoom = async (placement, target, room, warning) => {
+    setMoveError(null);
+    setMoveWarning(null);
+    const error = await move(placement, target, { id: room.id, name: room.name });
+    if (error) {
+      setMoveError(error);
+      return;
+    }
+    setLastMove(placement);
+    if (warning) setMoveWarning(s.schedule.day.movedWithWarning(placement.course.name, warning));
+  };
 
   async function moveToChosenRoom() {
     if (!roomChoice) return;
@@ -492,6 +399,7 @@ export default function SchedulePage() {
   async function undo() {
     if (!lastMove) return;
     setMoveError(null);
+    setMoveWarning(null);
     const current = moved[lastMove.id] ?? lastMove;
     const error = await move(current, { day: lastMove.day, slot: lastMove.start_slot }, lastMove.room);
     if (error) setMoveError(error);
@@ -522,6 +430,18 @@ export default function SchedulePage() {
       </>
     );
   }
+
+  const moveBar = (moveError || moveWarning || lastMove) && (
+    <div className="move-bar">
+      {moveError && <p className="message error">{moveError}</p>}
+      {moveWarning && <p className="message warning">{moveWarning}</p>}
+      {lastMove && (
+        <button type="button" onClick={undo}>
+          {s.schedule.undo(lastMove.course.name)}
+        </button>
+      )}
+    </div>
+  );
 
   const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
   const placements = schedule.data.placements.map((placement) => moved[placement.id] ?? placement);
@@ -576,7 +496,8 @@ export default function SchedulePage() {
             placements.filter((placement) => matches(placement, filter)).length,
           )}
         </p>
-        <p className="message">{day === null ? s.schedule.week.hint : s.schedule.day.hint}</p>
+        <p className="message">{day === null ? s.schedule.week.hint : `${s.schedule.day.hint} ${s.schedule.day.dragHint}`}</p>
+        {moveBar}
         <Legend placements={placements} />
         {day === null ? (
           <WeekView
@@ -596,6 +517,7 @@ export default function SchedulePage() {
               slot={slot}
               filter={filter}
               onSelectSlot={(nextSlot) => open(day, nextSlot)}
+              onMove={moveInRoom}
             />
             {slot !== null && (
               <HourPanel
@@ -642,16 +564,7 @@ export default function SchedulePage() {
       <p className="count">{s.schedule.summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
       {movable && <p className="message">{s.schedule.dragHint}</p>}
       <Legend placements={placements} />
-      {(moveError || lastMove) && (
-        <div className="move-bar">
-          {moveError && <p className="message error">{moveError}</p>}
-          {lastMove && (
-            <button type="button" onClick={undo}>
-              {s.schedule.undo(lastMove.course.name)}
-            </button>
-          )}
-        </div>
-      )}
+      {moveBar}
       <Grid
         schedule={schedule.data}
         placements={placements}

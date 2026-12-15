@@ -1,9 +1,11 @@
-import type { CSSProperties } from "react";
+import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router";
 
 import type { Placement, Room, Schedule } from "../api";
 import { colorKey, colorStyle } from "../colors";
 import { buildings, hour } from "../day";
+import { trackDrag } from "../drag";
+import { busySlots, conflictsOf, dropInRoom, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
@@ -50,13 +52,26 @@ export function DayTabs({
 }
 
 /** Čas kao traka u redu svoje učionice. Pod mišem pokazuje sve podatke i veze. */
-function Bar({ placement, schedule, faded }: { placement: Placement; schedule: Schedule; faded: boolean }) {
+function Bar({
+  placement,
+  schedule,
+  faded,
+  dragged,
+  onGrab,
+}: {
+  placement: Placement;
+  schedule: Schedule;
+  faded: boolean;
+  dragged: boolean;
+  onGrab?: (event: ReactPointerEvent<HTMLElement>, placement: Placement) => void;
+}) {
   const color = colorStyle(colorKey(placement));
   const groups = placement.student_groups.map((group) => group.name).join(", ");
   return (
     <article
-      className={`bar ${placement.class_type} ${color.className}${faded ? " faded" : ""}`}
+      className={`bar ${placement.class_type} ${color.className}${faded ? " faded" : ""}${onGrab ? " movable" : ""}${dragged ? " dragged" : ""}`}
       style={{ ...color.style, gridColumn: `${placement.start_slot + 1} / span ${placement.duration_slots}` }}
+      onPointerDown={onGrab && ((event) => onGrab(event, placement))}
     >
       <span className="bar-text">
         <strong>{placement.course.name}</strong>
@@ -70,13 +85,15 @@ function Bar({ placement, schedule, faded }: { placement: Placement; schedule: S
           {s.allocations.classTypes[placement.class_type]} ·{" "}
           {hourRange(schedule, placement.start_slot, placement.start_slot + placement.duration_slots)}
         </span>
-        <Link to={link("nastavnik", placement.teacher.id)}>
+        <Link to={link("nastavnik", placement.teacher.id)} draggable={false}>
           {placement.teacher.first_name} {placement.teacher.last_name}
         </Link>
-        <Link to={link("ucionica", placement.room.id)}>{placement.room.name}</Link>
+        <Link to={link("ucionica", placement.room.id)} draggable={false}>
+          {placement.room.name}
+        </Link>
         <span className="block-groups">
           {placement.student_groups.map((group) => (
-            <Link key={group.id} to={link("grupa", group.id)}>
+            <Link key={group.id} to={link("grupa", group.id)} draggable={false}>
               {group.name}
             </Link>
           ))}
@@ -85,6 +102,22 @@ function Bar({ placement, schedule, faded }: { placement: Placement; schedule: S
     </article>
   );
 }
+
+/** Šta piše na pregledu ispod pokazivača dok se čas drži. */
+function dropLabel(drop: RoomDrop): string | null {
+  if (drop.kind === "move") return drop.warning && s.schedule.day.otherRoomType(drop.warning.roomType);
+  if (drop.reason === "people") return s.schedule.day.peopleBusy;
+  return drop.reason === "room" ? s.schedule.day.roomBusy : null;
+}
+
+type DayDrag = {
+  placement: Placement;
+  busy: Map<number, Set<number>>;
+  target: RoomTarget | null;
+};
+
+/** Pomera čas u novi termin i učionicu. Upozorenje je za učionicu drugog tipa. */
+export type MoveInRoom = (placement: Placement, target: Target, room: Room, warning: string | null) => void;
 
 /** Mreža jednog dana: učionice su redovi po zgradama, sati kolone. */
 export function DayGrid({
@@ -95,6 +128,7 @@ export function DayGrid({
   slot,
   filter,
   onSelectSlot,
+  onMove,
 }: {
   schedule: Schedule;
   placements: Placement[];
@@ -103,12 +137,67 @@ export function DayGrid({
   slot: number | null;
   filter: Filter;
   onSelectSlot: (slot: number | null) => void;
+  /** Bez ovoga se časovi ne mogu prevlačiti. */
+  onMove?: MoveInRoom;
 }) {
-  const slots = Array.from({ length: schedule.slots_per_day }, (_, index) => index);
+  const slotsPerDay = schedule.slots_per_day;
+  const slots = Array.from({ length: slotsPerDay }, (_, index) => index);
   const today = placements.filter((placement) => placement.day === day);
   const highlight = slot !== null && <div className="day-highlight" style={{ "--slot-index": slot } as CSSProperties} />;
+  const tracks = useRef(new Map<number, HTMLDivElement>());
+  const [drag, setDrag] = useState<DayDrag | null>(null);
+
+  const judge = (current: DayDrag, target: RoomTarget) =>
+    dropInRoom(current.placement, target, current.busy, placements, rooms, slotsPerDay);
+
+  /** Učionica i slot ispod pokazivača, ili ništa ako pokazivač nije nad nekim redom. */
+  function targetAt(x: number, y: number, grabbed: number, duration: number): RoomTarget | null {
+    for (const [roomId, track] of tracks.current) {
+      const rect = track.getBoundingClientRect();
+      if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) continue;
+      const at = Math.floor(((x - rect.left) / rect.width) * slotsPerDay) - grabbed;
+      return { day, slot: Math.max(0, Math.min(at, slotsPerDay - duration)), roomId };
+    }
+    return null;
+  }
+
+  function grab(event: ReactPointerEvent<HTMLElement>, placement: Placement) {
+    if (event.button !== 0 || !onMove) return;
+    const track = tracks.current.get(placement.room.id);
+    if (!track) return;
+    const slotWidth = track.getBoundingClientRect().width / slotsPerDay;
+    const offset = event.clientX - event.currentTarget.getBoundingClientRect().left;
+    // Sat časa za koji je uhvaćen, da čas ne skoči pod pokazivač svojim početkom.
+    const grabbed = Math.max(0, Math.min(Math.floor(offset / slotWidth), placement.duration_slots - 1));
+    const busy = busySlots(conflictsOf(placement, placements));
+    let current: DayDrag = { placement, busy, target: null };
+
+    trackDrag(event, {
+      move(x, y) {
+        current = { ...current, target: targetAt(x, y, grabbed, placement.duration_slots) };
+        setDrag(current);
+      },
+      cancel() {
+        setDrag(null);
+      },
+      drop() {
+        setDrag(null);
+        const { target } = current;
+        if (!target) return;
+        if (target.slot === placement.start_slot && target.roomId === placement.room.id) return;
+        const drop = judge(current, target);
+        const room = rooms.find((candidate) => candidate.id === target.roomId);
+        if (drop.kind !== "move" || !room) return;
+        onMove?.(placement, { day: target.day, slot: target.slot }, room, dropLabel(drop));
+      },
+    });
+  }
+
+  const busyToday = drag ? [...(drag.busy.get(day) ?? [])] : [];
+  const preview = drag?.target && { target: drag.target, drop: judge(drag, drag.target) };
+
   return (
-    <div className="day-grid" style={{ "--slots": schedule.slots_per_day } as CSSProperties}>
+    <div className={`day-grid${drag ? " dragging" : ""}`} style={{ "--slots": slotsPerDay } as CSSProperties}>
       <div className="day-head">
         <div />
         <div className="day-hours">
@@ -134,14 +223,41 @@ export function DayGrid({
                 <Link to={link("ucionica", room.id)}>{room.name}</Link>
                 <small>{roomDetails(room)}</small>
               </div>
-              <div className="day-track">
+              <div
+                className="day-track"
+                ref={(element) => {
+                  if (element) tracks.current.set(room.id, element);
+                  else tracks.current.delete(room.id);
+                }}
+              >
                 {highlight}
+                {/* Sati u kojima je nastavnik ili neka grupa časa koji se drži zauzeta, u svakoj učionici. */}
+                {busyToday.map((busySlot) => (
+                  <div key={busySlot} className="busy-band" style={{ "--slot-index": busySlot } as CSSProperties} />
+                ))}
                 {today
                   .filter((placement) => placement.room.id === room.id)
                   .sort((a, b) => a.start_slot - b.start_slot)
                   .map((placement) => (
-                    <Bar key={placement.id} placement={placement} schedule={schedule} faded={!matches(placement, filter)} />
+                    <Bar
+                      key={placement.id}
+                      placement={placement}
+                      schedule={schedule}
+                      faded={!matches(placement, filter)}
+                      dragged={drag?.placement.id === placement.id}
+                      onGrab={onMove && grab}
+                    />
                   ))}
+                {preview && preview.target.roomId === room.id && (
+                  <div
+                    className={`day-preview ${preview.drop.kind === "move" ? (preview.drop.warning ? "warning" : "move") : "invalid"}`}
+                    style={
+                      { "--slot-index": preview.target.slot, "--duration": drag!.placement.duration_slots } as CSSProperties
+                    }
+                  >
+                    {dropLabel(preview.drop) && <span>{dropLabel(preview.drop)}</span>}
+                  </div>
+                )}
               </div>
             </div>
           ))}
