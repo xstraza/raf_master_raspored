@@ -222,15 +222,27 @@ def test_api_returns_final_schedule_with_grid(session: Session, client, content)
         "start_slot": 0,
         "duration_slots": 3,
         "class_type": "lecture",
-        "course": {"id": first["course"]["id"], "name": "Uvod u programiranje"},
+        "course": first["course"],
         "teacher": {"id": first["teacher"]["id"], "first_name": "Petar", "last_name": "Petrović"},
         "room": {"id": first["room"]["id"], "name": "Raf 6"},
-        "student_groups": [
-            {"id": first["student_groups"][0]["id"], "name": "101"},
-            {"id": first["student_groups"][1]["id"], "name": "102"},
-        ],
+        "student_groups": first["student_groups"],
     }
+    course = first["course"]
+    assert (course["name"], course["study_semester"]) == ("Uvod u programiranje", 1)
+    assert sorted(p["code"] for p in course["study_programs"]) == ["RI", "RN"]
+    groups = [(g["name"], g["study_program"]["code"], g["study_year"]) for g in first["student_groups"]]
+    assert groups == [("101", "RN", 1), ("102", "RN", 1)]
     assert [(p["day"], p["start_slot"]) for p in schedule["placements"]] == [(0, 0), (1, 0), (1, 2), (2, 8), (3, 4), (4, 10)]
+
+
+def test_api_schedule_shows_repeaters_without_program_or_year(session: Session, client, content):
+    load(session, parse_schedule(content), YEAR)
+
+    schedule = client.get(f"/api/semesters/{winter(session)}/schedule").json()
+
+    exercises = next(p for p in schedule["placements"] if (p["day"], p["start_slot"]) == (1, 0))
+    repeaters = next(g for g in exercises["student_groups"] if g["name"] != "101")
+    assert (repeaters["study_program"], repeaters["study_year"]) == (None, None)
 
 
 def test_api_schedule_is_empty_without_final_version(client, imported):

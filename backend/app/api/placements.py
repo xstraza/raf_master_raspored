@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.errors import Conflict, get_or_404
 from app.api.schemas import PlacementMove, PlacementOut
 from app.db import get_session
-from app.models import Allocation, ChangeLog, ClassSession, Placement, Room, ScheduleVersion
+from app.models import Allocation, ChangeLog, ClassSession, Course, Placement, Room, ScheduleVersion, StudentGroup
 from app.models.semester import class_session_student_groups
 
 router = APIRouter(tags=["raspored"])
@@ -17,8 +17,8 @@ PLACEMENT_DETAILS = (
     selectinload(Placement.room),
     selectinload(Placement.class_session).options(
         selectinload(ClassSession.teacher),
-        selectinload(ClassSession.student_groups),
-        selectinload(ClassSession.allocation).selectinload(Allocation.course),
+        selectinload(ClassSession.student_groups).selectinload(StudentGroup.study_program),
+        selectinload(ClassSession.allocation).selectinload(Allocation.course).selectinload(Course.study_programs),
     ),
 )
 

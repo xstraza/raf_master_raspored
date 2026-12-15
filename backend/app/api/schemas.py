@@ -93,9 +93,13 @@ class RoomRef(ApiModel):
     name: str
 
 
-class CourseName(ApiModel):
+class PlacementGroup(ApiModel):
+    """Grupa na času, sa programom i godinom po kojima se čas boji."""
+
     id: int
     name: str
+    study_program: StudyProgramOut | None
+    study_year: int | None
 
 
 class PlacementOut(ApiModel):
@@ -106,10 +110,11 @@ class PlacementOut(ApiModel):
     start_slot: int
     duration_slots: int
     class_type: ClassType
-    course: CourseName
+    # Program i semestar predmeta određuju boju časa samo ponovaca.
+    course: CourseRef
     teacher: TeacherRef
     room: RoomRef
-    student_groups: list[StudentGroupRef]
+    student_groups: list[PlacementGroup]
 
 
 class PlacementMove(BaseModel):
