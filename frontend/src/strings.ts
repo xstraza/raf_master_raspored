@@ -161,6 +161,11 @@ export const s = {
       noClasses: "U ovom satu nema nastave.",
       others: (count: number) => `Ostali časovi (${count})`,
       freeRooms: (count: number) => `Slobodne učionice (${count})`,
+      dragHint: "Čas se prevlači levo-desno u drugi sat, a gore-dole u drugu učionicu. Crvene kolone su sati u kojima je nastavnik ili neka grupa časa zauzeta. Učionica drugog tipa je dozvoljena, uz upozorenje. Izmena se odmah čuva u ovoj verziji.",
+      otherRoomType: (roomType: string) => `Druga vrsta učionice: ${roomType}`,
+      peopleBusy: "Nastavnik ili grupa su zauzeti",
+      roomBusy: "Učionica je zauzeta",
+      movedWithWarning: (course: string, warning: string) => `Čas „${course}” je pomeren. ${warning}.`,
     },
     legend: {
       title: "Značenje boja",
