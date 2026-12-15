@@ -1,37 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Placement, PlacementGroup } from "./api";
 import { colorKey, hue, programsIn } from "./colors";
-
-let nextId = 1;
-
-function group(name: string, program: string | null, year: number | null): PlacementGroup {
-  return {
-    id: nextId++,
-    name,
-    study_program: program === null ? null : { id: nextId++, code: program, name: null },
-    study_year: year,
-  };
-}
-
-function placement(groups: PlacementGroup[], coursePrograms: string[] = ["RN"], studySemester = 1): Placement {
-  return {
-    id: nextId++,
-    day: 0,
-    start_slot: 0,
-    duration_slots: 2,
-    class_type: "lecture",
-    course: {
-      id: 1,
-      name: "Predmet",
-      study_semester: studySemester,
-      study_programs: coursePrograms.map((code) => ({ id: nextId++, code, name: null })),
-    },
-    teacher: { id: 1, first_name: "Ime", last_name: "Prezime" },
-    room: { id: 1, name: "Raf 1" },
-    student_groups: groups,
-  };
-}
+import { group, placement } from "./testing";
 
 describe("colorKey", () => {
   it("takes program and year from the groups", () => {
@@ -59,7 +29,7 @@ describe("colorKey", () => {
   });
 
   it("colors a class of only repeaters by its course", () => {
-    expect(colorKey(placement([group("BP - ponovci", null, null)], ["RN"], 4))).toEqual({
+    expect(colorKey(placement([group("BP - ponovci", null, null)], { coursePrograms: ["RN"], studySemester: 4 }))).toEqual({
       kind: "program",
       program: "RN",
       year: 2,
@@ -67,11 +37,11 @@ describe("colorKey", () => {
   });
 
   it("marks repeaters of a course shared by programs as mixed", () => {
-    expect(colorKey(placement([group("OP - ponovci", null, null)], ["RN", "RI"]))).toEqual({ kind: "mixed" });
+    expect(colorKey(placement([group("OP - ponovci", null, null)], { coursePrograms: ["RN", "RI"] }))).toEqual({ kind: "mixed" });
   });
 
   it("leaves a class without any known program unknown", () => {
-    expect(colorKey(placement([group("MCF", null, null)], []))).toEqual({ kind: "unknown" });
+    expect(colorKey(placement([group("MCF", null, null)], { coursePrograms: [] }))).toEqual({ kind: "unknown" });
   });
 
   it("gives master one shade whatever the year", () => {
@@ -92,12 +62,13 @@ describe("hue", () => {
 });
 
 describe("programsIn", () => {
-  it("lists known programs in a fixed order, without mixed classes", () => {
+  it("lists every program that owns a class, in a fixed order", () => {
     const placements = [
       placement([group("111", "SI", 1)]),
       placement([group("101", "RN", 1)]),
       placement([group("101", "RN", 1), group("1d1", "MD", 1)]),
+      placement([group("x1", "XY", 1)]),
     ];
-    expect(programsIn(placements)).toEqual(["RN", "SI"]);
+    expect(programsIn(placements)).toEqual(["RN", "SI", "MD", "XY"]);
   });
 });

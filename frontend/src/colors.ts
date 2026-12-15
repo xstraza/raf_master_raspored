@@ -18,27 +18,35 @@ const HUES: Record<string, number> = { RN: 214, SI: 135, RI: 28, S: 272, MD: 330
 
 export const YEARS = [1, 2, 3, 4] as const;
 
-function key(program: string, year: number | null): ColorKey {
-  return { kind: "program", program, year: WITHOUT_YEAR.has(program) ? null : year };
+/** Program i godina kojima čas pripada. Master nema godinu. */
+export type Owner = { program: string; year: number | null };
+
+function owner(program: string, year: number | null): Owner {
+  return { program, year: WITHOUT_YEAR.has(program) ? null : year };
 }
 
 /**
- * Određuje se po grupama koje imaju program. Ponovci se ne računaju, osim kad
- * na času nema drugih: tada odlučuju program i semestar predmeta.
+ * Čiji je čas: programi i godine grupa koje imaju program, bez ponavljanja.
+ * Ponovci se ne računaju, osim kad na času nema drugih: tada odlučuju program
+ * i semestar predmeta.
  */
-export function colorKey(placement: Placement): ColorKey {
-  const found = new Map<string, ColorKey>();
+export function owners(placement: Placement): Owner[] {
+  const found = new Map<string, Owner>();
   for (const group of placement.student_groups) {
     if (!group.study_program) continue;
-    const candidate = key(group.study_program.code, group.study_year);
-    found.set(JSON.stringify(candidate), candidate);
+    const candidate = owner(group.study_program.code, group.study_year);
+    found.set(`${candidate.program}/${candidate.year}`, candidate);
   }
-  if (found.size === 1) return [...found.values()][0];
-  if (found.size > 1) return { kind: "mixed" };
+  if (found.size > 0) return [...found.values()];
+  const year = Math.ceil(placement.course.study_semester / 2);
+  return placement.course.study_programs.map((program) => owner(program.code, year));
+}
 
-  const programs = placement.course.study_programs;
-  if (programs.length === 1) return key(programs[0].code, Math.ceil(placement.course.study_semester / 2));
-  return programs.length > 1 ? { kind: "mixed" } : { kind: "unknown" };
+/** Čas jednog vlasnika ima njegovu boju, čas više vlasnika je prugast. */
+export function colorKey(placement: Placement): ColorKey {
+  const found = owners(placement);
+  if (found.length === 1) return { kind: "program", ...found[0] };
+  return found.length > 1 ? { kind: "mixed" } : { kind: "unknown" };
 }
 
 /** Nijansa programa. Program koji nije u spisku dobija stalnu nijansu po nazivu. */
@@ -67,17 +75,24 @@ export function colorStyle(colorKey: ColorKey): { className: string; style: CSSP
   };
 }
 
-/** Programi koji se javljaju u rasporedu, za legendu, poznati prvo. */
+/** Jaka boja programa, bez godine, za male površine kao što je traka u nedeljnom pregledu. */
+export function programColor(program: string): string {
+  return `hsl(${hue(program)} 55% 55%)`;
+}
+
+/** Redosled programa: poznati po utvrđenom redu, ostali po nazivu. */
+export function compareProgram(a: string, b: string): number {
+  const order = Object.keys(HUES);
+  return (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b);
+}
+
+/** Programi koji se javljaju u rasporedu, za legendu i filter. */
 export function programsIn(placements: Placement[]): string[] {
   const found = new Set<string>();
   for (const placement of placements) {
-    const placementKey = colorKey(placement);
-    if (placementKey.kind === "program") found.add(placementKey.program);
+    for (const { program } of owners(placement)) found.add(program);
   }
-  const order = Object.keys(HUES);
-  return [...found].sort(
-    (a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b),
-  );
+  return [...found].sort(compareProgram);
 }
 
 export function hasYears(program: string): boolean {
