@@ -138,7 +138,7 @@ export const s = {
     room: "Učionica",
     seats: (capacity: number) => `${capacity} mesta`,
     week: {
-      hint: "Broj kaže koliko je učionica zgrade zauzeto, a traka čiji su časovi. Crven okvir: nema slobodne učionice; narandžast: slobodne su najviše dve. Uz filter broj kaže koliko časova mu odgovara.",
+      hint: "Klik na ćeliju otvara taj dan i sat. Broj kaže koliko je učionica zgrade zauzeto, a traka čiji su časovi. Crven okvir: nema slobodne učionice; narandžast: slobodne su najviše dve. Uz filter broj kaže koliko časova mu odgovara.",
       programs: "Program",
       years: "Godina",
       clearFilter: "Poništi filter",
@@ -147,6 +147,20 @@ export const s = {
       cellTitle: (day: string, time: string, occupied: number, total: number, shown: number, filtered: boolean) =>
         `${day} ${time} · Zauzeto ${occupied} od ${total} učionica · ` +
         (filtered ? `Časova koji odgovaraju filteru: ${shown}` : `Časova: ${shown}`),
+    },
+    day: {
+      show: "Period",
+      week: "Nedelja",
+      hint: "Učionice su redovi, sati kolone. Klik na sat otvara spisak svih časova u tom satu i slobodnih učionica. Časovi koji ne odgovaraju filteru su prigušeni.",
+      showHour: "Prikaži sve časove u ovom satu",
+      otherRooms: "Ostale učionice",
+      panel: "Časovi u izabranom satu",
+      close: "Zatvori",
+      stats: (classes: number, teachers: number, groups: number) =>
+        `Časova: ${classes} · Nastavnika: ${teachers} · Grupa: ${groups}`,
+      noClasses: "U ovom satu nema nastave.",
+      others: (count: number) => `Ostali časovi (${count})`,
+      freeRooms: (count: number) => `Slobodne učionice (${count})`,
     },
     legend: {
       title: "Značenje boja",

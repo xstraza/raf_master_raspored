@@ -81,11 +81,14 @@ export function WeekView({
   placements,
   rooms,
   filter,
+  onSelect,
 }: {
   schedule: Schedule;
   placements: Placement[];
   rooms: Room[];
   filter: Filter;
+  /** Otvara dan sa spiskom tog sata. */
+  onSelect: (day: number, slot: number) => void;
 }) {
   const cells = weekCells(placements, schedule.days, schedule.slots_per_day, rooms, filter);
   const { byDay, bySlot } = totals(cells);
@@ -119,18 +122,20 @@ export function WeekView({
               filtered,
             );
             return (
-              <div
+              <button
                 key={cell.slot}
+                type="button"
                 className={`week-cell${level ? ` ${level}` : ""}`}
                 style={{ "--fill": intensity(cell, cells, filter) } as CSSProperties}
                 title={label}
                 aria-label={label}
+                onClick={() => onSelect(cell.day, cell.slot)}
               >
                 <span className="week-count">
                   {filtered ? cell.shown.length || "" : cell.occupied > 0 ? `${cell.occupied}/${cell.total}` : ""}
                 </span>
                 <Strip cell={cell} />
-              </div>
+              </button>
             );
           })}
           <div className="week-total">{byDay[index]}</div>

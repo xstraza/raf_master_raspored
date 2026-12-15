@@ -9,6 +9,7 @@ import { clock, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
+import { DayGrid, DayTabs, HourPanel } from "./DayView";
 import { FilterChips, WeekView } from "./WeekView";
 
 const MODES = ["grupa", "nastavnik", "ucionica"] as const;
@@ -543,10 +544,30 @@ export default function SchedulePage() {
 
   if (view === "sve") {
     const filter = readFilter(params);
+    const day = schedule.data.days.find((candidate) => String(candidate) === params.get("dan")) ?? null;
+    const requestedSlot = Number(params.get("sat"));
+    const slot =
+      day !== null && params.has("sat") && Number.isInteger(requestedSlot) && requestedSlot >= 0 && requestedSlot < schedule.data.slots_per_day
+        ? requestedSlot
+        : null;
+    /** Otvara nedelju, dan ili sat, a filter ostaje. */
+    const open = (nextDay: number | null, nextSlot: number | null = null) => {
+      const next = new URLSearchParams(params);
+      for (const [name, value] of [["dan", nextDay], ["sat", nextSlot]] as const) {
+        if (value === null) next.delete(name);
+        else next.set(name, String(value));
+      }
+      setParams(next);
+    };
     return (
       <>
         <h1>{s.schedule.title}</h1>
-        <div className="filters">{viewSwitch}</div>
+        <div className="filters">
+          {viewSwitch}
+          <Field label={s.schedule.day.show}>
+            <DayTabs schedule={schedule.data} day={day} onSelect={(nextDay) => open(nextDay, nextDay === null ? null : slot)} />
+          </Field>
+        </div>
         <FilterChips placements={placements} filter={filter} onChange={(next) => setParams(writeFilter(params, next))} />
         <p className="count">
           {s.schedule.summary(
@@ -555,9 +576,40 @@ export default function SchedulePage() {
             placements.filter((placement) => matches(placement, filter)).length,
           )}
         </p>
-        <p className="message">{s.schedule.week.hint}</p>
+        <p className="message">{day === null ? s.schedule.week.hint : s.schedule.day.hint}</p>
         <Legend placements={placements} />
-        <WeekView schedule={schedule.data} placements={placements} rooms={rooms.data ?? []} filter={filter} />
+        {day === null ? (
+          <WeekView
+            schedule={schedule.data}
+            placements={placements}
+            rooms={rooms.data ?? []}
+            filter={filter}
+            onSelect={(cellDay, cellSlot) => open(cellDay, cellSlot)}
+          />
+        ) : (
+          <div className={`day-view${slot !== null ? " with-panel" : ""}`}>
+            <DayGrid
+              schedule={schedule.data}
+              placements={placements}
+              rooms={rooms.data ?? []}
+              day={day}
+              slot={slot}
+              filter={filter}
+              onSelectSlot={(nextSlot) => open(day, nextSlot)}
+            />
+            {slot !== null && (
+              <HourPanel
+                schedule={schedule.data}
+                placements={placements}
+                rooms={rooms.data ?? []}
+                day={day}
+                slot={slot}
+                filter={filter}
+                onClose={() => open(day)}
+              />
+            )}
+          </div>
+        )}
       </>
     );
   }
