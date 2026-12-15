@@ -150,7 +150,7 @@ export const s = {
     },
     day: {
       show: "Period",
-      week: "Nedelja",
+      week: "Cela nedelja",
       hint: "Učionice su redovi, sati kolone. Klik na sat otvara spisak svih časova u tom satu i slobodnih učionica. Časovi koji ne odgovaraju filteru su prigušeni.",
       showHour: "Prikaži sve časove u ovom satu",
       otherRooms: "Ostale učionice",
