@@ -45,7 +45,8 @@ export function buildingRooms(rooms: Room[]): Room[] {
   return rooms.filter((room) => room.room_type !== "online");
 }
 
-function runsAt(placement: Placement, day: number, slot: number): boolean {
+/** Da li čas traje u datom satu datog dana. */
+export function runsAt(placement: Placement, day: number, slot: number): boolean {
   return placement.day === day && placement.start_slot <= slot && slot < placement.start_slot + placement.duration_slots;
 }
 
