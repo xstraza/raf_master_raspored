@@ -124,7 +124,7 @@ export const s = {
   schedule: {
     title: "Raspored",
     viewBy: "Prikaz po",
-    modes: { grupa: "Grupa", nastavnik: "Nastavnik", ucionica: "Učionica" },
+    modes: { grupa: "Grupa", nastavnik: "Nastavnik", ucionica: "Učionica", sve: "Sve" },
     days: ["Ponedeljak", "Utorak", "Sreda", "Četvrtak", "Petak", "Subota", "Nedelja"],
     noSchedule: "Semestar nema konačnu verziju rasporeda. Prvo uvezite raspored.",
     summary: (version: string, semester: string, sessions: number) =>
@@ -137,6 +137,17 @@ export const s = {
       `Učionica ${room} je zauzeta u tom terminu. Izaberite slobodnu učionicu za čas „${course}”.`,
     room: "Učionica",
     seats: (capacity: number) => `${capacity} mesta`,
+    week: {
+      hint: "Broj kaže koliko je učionica zgrade zauzeto, a traka čiji su časovi. Crven okvir: nema slobodne učionice; narandžast: slobodne su najviše dve. Uz filter broj kaže koliko časova mu odgovara.",
+      programs: "Program",
+      years: "Godina",
+      clearFilter: "Poništi filter",
+      noYearNote: "Master nema godinu, pa ga filter po godini ne prikazuje.",
+      total: "Ukupno",
+      cellTitle: (day: string, time: string, occupied: number, total: number, shown: number, filtered: boolean) =>
+        `${day} ${time} · Zauzeto ${occupied} od ${total} učionica · ` +
+        (filtered ? `Časova koji odgovaraju filteru: ${shown}` : `Časova: ${shown}`),
+    },
     legend: {
       title: "Značenje boja",
       year: (year: number) => `${year}. godina`,

@@ -516,3 +516,141 @@ legend {
 .move-bar .message {
   margin: 0;
 }
+
+/* Zbirni prikaz: filter po programu i godini. */
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.filter-chips > [role="group"] {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.filter-chips > [role="group"] > span {
+  margin-right: 0.2rem;
+}
+
+.chip {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.82rem;
+}
+
+.chip[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: white;
+}
+
+.chip-reset {
+  padding: 0.15rem 0.6rem;
+  font-size: 0.82rem;
+}
+
+.filter-note {
+  font-style: italic;
+}
+
+/* Nedeljni pregled: dani su redovi, sati kolone. */
+.week {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  font-size: 0.78rem;
+}
+
+.week-row {
+  display: contents;
+}
+
+.week-corner,
+.week-hour {
+  padding: 0.4rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  text-align: center;
+}
+
+.week-hour {
+  border-left: 1px solid var(--line);
+}
+
+.week-day {
+  display: flex;
+  align-items: center;
+  padding: 0 0.6rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.week-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 3.6rem;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  /* Što je zgrada punija, to je ćelija tamnija. */
+  background: rgb(31 78 140 / calc(0.03 + var(--fill) * 0.55));
+}
+
+.week-cell.almost {
+  box-shadow: inset 0 0 0 2px #c27a00;
+}
+
+.week-cell.full {
+  box-shadow: inset 0 0 0 2px var(--danger);
+}
+
+.week-count {
+  padding: 0.3rem 0.35rem 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.week-strip {
+  display: flex;
+  height: 0.55rem;
+  margin: 0 3px 3px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.week-segment {
+  flex-basis: 0;
+}
+
+.week-segment.mixed {
+  background: repeating-linear-gradient(135deg, #eceef2 0 3px, #b9bec7 3px 6px);
+}
+
+.week-total {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.week-foot {
+  text-align: left;
+  padding-left: 0.6rem;
+  font-weight: 600;
+}

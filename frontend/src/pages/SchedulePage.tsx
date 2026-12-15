@@ -5,11 +5,17 @@ import { api, ApiError, type Placement, type Room, type Schedule } from "../api"
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
 import { Field, FormDialog } from "../components";
 import { s } from "../strings";
+import { clock, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
+import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
+import { FilterChips, WeekView } from "./WeekView";
 
 const MODES = ["grupa", "nastavnik", "ucionica"] as const;
 type Mode = (typeof MODES)[number];
+/** Prikaz po jednoj grupi, nastavniku ili učionici, ili zbirni prikaz svega. */
+const VIEWS = [...MODES, "sve"] as const;
+type View = (typeof VIEWS)[number];
 type Option = { id: number; label: string };
 
 function teacherName(placement: Placement): string {
@@ -71,15 +77,9 @@ function layout(placements: Placement[]): Positioned[] {
   return result;
 }
 
-function clock(minutes: number): string {
-  const pad = (value: number) => String(value).padStart(2, "0");
-  return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
-}
-
 /** Čas počinje kad i njegov prvi slot, a završava se na pun sat. */
 function times(schedule: Schedule) {
-  const [hours, minutes] = schedule.first_slot_start.split(":").map(Number);
-  const start = (slot: number) => hours * 60 + minutes + slot * schedule.slot_minutes;
+  const start = (slot: number) => slotMinute(schedule, slot);
   return {
     slotStart: (slot: number) => clock(start(slot)),
     range: (placement: Placement) => {
@@ -522,8 +522,47 @@ export default function SchedulePage() {
     );
   }
 
-  const mode = MODES.find((candidate) => candidate === params.get("po")) ?? "grupa";
+  const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
   const placements = schedule.data.placements.map((placement) => moved[placement.id] ?? placement);
+  const viewSwitch = (
+    <Field label={s.schedule.viewBy}>
+      <div className="segmented">
+        {VIEWS.map((candidate) => (
+          <button
+            key={candidate}
+            type="button"
+            className={candidate === view ? "primary" : undefined}
+            onClick={() => setParams({ po: candidate })}
+          >
+            {s.schedule.modes[candidate]}
+          </button>
+        ))}
+      </div>
+    </Field>
+  );
+
+  if (view === "sve") {
+    const filter = readFilter(params);
+    return (
+      <>
+        <h1>{s.schedule.title}</h1>
+        <div className="filters">{viewSwitch}</div>
+        <FilterChips placements={placements} filter={filter} onChange={(next) => setParams(writeFilter(params, next))} />
+        <p className="count">
+          {s.schedule.summary(
+            schedule.data.version.name,
+            semesterLabel(semester),
+            placements.filter((placement) => matches(placement, filter)).length,
+          )}
+        </p>
+        <p className="message">{s.schedule.week.hint}</p>
+        <Legend placements={placements} />
+        <WeekView schedule={schedule.data} placements={placements} rooms={rooms.data ?? []} filter={filter} />
+      </>
+    );
+  }
+
+  const mode: Mode = view;
   const choices = options(placements, mode);
   // U prikazu po učionici se ne pomera: tamo bi se pomeranje svodilo na promenu učionice.
   const movable = mode !== "ucionica";
@@ -537,20 +576,7 @@ export default function SchedulePage() {
     <>
       <h1>{s.schedule.title}</h1>
       <div className="filters">
-        <Field label={s.schedule.viewBy}>
-          <div className="segmented">
-            {MODES.map((candidate) => (
-              <button
-                key={candidate}
-                type="button"
-                className={candidate === mode ? "primary" : undefined}
-                onClick={() => setParams({ po: candidate })}
-              >
-                {s.schedule.modes[candidate]}
-              </button>
-            ))}
-          </div>
-        </Field>
+        {viewSwitch}
         <Field label={s.schedule.modes[mode]}>
           <select value={selectedId} onChange={(event) => setParams({ po: mode, id: event.target.value })}>
             {choices.map((choice) => (
