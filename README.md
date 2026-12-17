@@ -21,7 +21,7 @@ docker compose up --build
 | Opis API-ja | http://localhost:8000/docs |
 | PostgreSQL | `localhost:5432`, baza, korisnik i lozinka `raspored` |
 
-Migracije baze se primenjuju pri pokretanju bekenda. Izmene koda u `backend/` i `frontend/` učitavaju se bez ponovnog pokretanja.
+Sve tri adrese su dostupne samo sa ovog računara. Migracije baze se primenjuju pri pokretanju bekenda. Izmene koda u `backend/` i `frontend/` učitavaju se bez ponovnog pokretanja.
 
 ## Podaci
 

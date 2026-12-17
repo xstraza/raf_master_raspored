@@ -1,4 +1,5 @@
 # Razvojno okruženje: baza, bekend i frontend sa ponovnim učitavanjem pri izmeni koda.
+# Priključci su vezani za 127.0.0.1: API nema prijavu, a lozinka baze je poznata.
 services:
   db:
     image: postgres:17
@@ -7,7 +8,7 @@ services:
       POSTGRES_PASSWORD: raspored
       POSTGRES_DB: raspored
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -21,7 +22,7 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://raspored:raspored@db:5432/raspored
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app
       - ./data:/data:ro
@@ -34,7 +35,7 @@ services:
     environment:
       API_PROXY_TARGET: http://backend:8000
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
     volumes:
       - ./frontend:/app
       - /app/node_modules
