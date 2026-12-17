@@ -1,0 +1,277 @@
+[
+  {
+    "id": 1,
+    "teacher": {
+      "id": 1,
+      "email": "ppetrovic@example.edu",
+      "firstName": "PETAR",
+      "lastName": "PETROVIC",
+      "title": "nastavnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 10,
+      "name": "Uvod u programiranje",
+      "studyProgram": "RN RI",
+      "semester": 1,
+      "lectureHours": 3,
+      "exerciseHours": 2,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 3
+    },
+    "classType": "predavanja",
+    "sessionCount": 1
+  },
+  {
+    "id": 2,
+    "teacher": {
+      "id": 2,
+      "email": "mmilic@example.edu",
+      "firstName": "MILA",
+      "lastName": "MILIC",
+      "title": "saradnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 10,
+      "name": "Uvod u programiranje",
+      "studyProgram": "RN RI",
+      "semester": 1,
+      "lectureHours": 3,
+      "exerciseHours": 2,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 3
+    },
+    "classType": "vezbe",
+    "sessionCount": 2
+  },
+  {
+    "id": 3,
+    "teacher": {
+      "id": 4,
+      "email": "aanic@example.edu",
+      "firstName": "ANA-MARIJA",
+      "lastName": "ANIC",
+      "title": "saradnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 10,
+      "name": "Uvod u programiranje",
+      "studyProgram": "RN RI",
+      "semester": 1,
+      "lectureHours": 3,
+      "exerciseHours": 2,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 3
+    },
+    "classType": "vezbe",
+    "sessionCount": 1
+  },
+  {
+    "id": 4,
+    "teacher": {
+      "id": 3,
+      "email": "jjovanovic@example.edu",
+      "firstName": "JOVAN",
+      "lastName": "JOVANOVIC",
+      "title": "nastavnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 11,
+      "name": "Baze podataka",
+      "studyProgram": "RN RI SI",
+      "semester": 4,
+      "lectureHours": 3,
+      "exerciseHours": 2,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 3
+    },
+    "classType": "predavanja",
+    "sessionCount": 1
+  },
+  {
+    "id": 5,
+    "teacher": {
+      "id": 4,
+      "email": "aanic@example.edu",
+      "firstName": "ANA-MARIJA",
+      "lastName": "ANIC",
+      "title": "saradnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 11,
+      "name": "Baze podataka",
+      "studyProgram": "RN RI SI",
+      "semester": 4,
+      "lectureHours": 3,
+      "exerciseHours": 2,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 3
+    },
+    "classType": "vezbe",
+    "sessionCount": 2
+  },
+  {
+    "id": 6,
+    "teacher": {
+      "id": 3,
+      "email": "jjovanovic@example.edu",
+      "firstName": "JOVAN",
+      "lastName": "JOVANOVIC",
+      "title": "nastavnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 12,
+      "name": "Kompajleri",
+      "studyProgram": "SI",
+      "semester": 5,
+      "lectureHours": 2,
+      "exerciseHours": 2,
+      "practicumHours": 0,
+      "mandatory": "izborni",
+      "lectureSessions": 1,
+      "exerciseSessions": 1
+    },
+    "classType": "predavanja",
+    "sessionCount": 1
+  },
+  {
+    "id": 7,
+    "teacher": {
+      "id": 2,
+      "email": "mmilic@example.edu",
+      "firstName": "MILA",
+      "lastName": "MILIC",
+      "title": "saradnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 12,
+      "name": "Kompajleri",
+      "studyProgram": "SI",
+      "semester": 5,
+      "lectureHours": 2,
+      "exerciseHours": 2,
+      "practicumHours": 0,
+      "mandatory": "izborni",
+      "lectureSessions": 1,
+      "exerciseSessions": 1
+    },
+    "classType": "vezbe",
+    "sessionCount": 1
+  },
+  {
+    "id": 8,
+    "teacher": {
+      "id": 1,
+      "email": "ppetrovic@example.edu",
+      "firstName": "PETAR",
+      "lastName": "PETROVIC",
+      "title": "nastavnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 13,
+      "name": "Algebra",
+      "studyProgram": "ponovci",
+      "semester": 1,
+      "lectureHours": 2,
+      "exerciseHours": 2,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 1
+    },
+    "classType": "predavanja",
+    "sessionCount": 1
+  },
+  {
+    "id": 9,
+    "teacher": {
+      "id": 2,
+      "email": "mmilic@example.edu",
+      "firstName": "MILA",
+      "lastName": "MILIC",
+      "title": "saradnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 13,
+      "name": "Algebra",
+      "studyProgram": "ponovci",
+      "semester": 1,
+      "lectureHours": 2,
+      "exerciseHours": 2,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 1
+    },
+    "classType": "vezbe",
+    "sessionCount": 1
+  },
+  {
+    "id": 10,
+    "teacher": {
+      "id": 1,
+      "email": "ppetrovic@example.edu",
+      "firstName": "PETAR",
+      "lastName": "PETROVIC",
+      "title": "nastavnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 14,
+      "name": "Uvod u programiranje",
+      "studyProgram": "S",
+      "semester": 1,
+      "lectureHours": 2,
+      "exerciseHours": 1,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 1
+    },
+    "classType": "predavanja",
+    "sessionCount": 1
+  },
+  {
+    "id": 11,
+    "teacher": {
+      "id": 4,
+      "email": "aanic@example.edu",
+      "firstName": "ANA-MARIJA",
+      "lastName": "ANIC",
+      "title": "saradnik",
+      "admin": false
+    },
+    "subject": {
+      "id": 14,
+      "name": "Uvod u programiranje",
+      "studyProgram": "S",
+      "semester": 1,
+      "lectureHours": 2,
+      "exerciseHours": 1,
+      "practicumHours": null,
+      "mandatory": "obavezan",
+      "lectureSessions": 1,
+      "exerciseSessions": 1
+    },
+    "classType": "vezbe",
+    "sessionCount": 1
+  }
+]
