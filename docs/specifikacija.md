@@ -21,7 +21,7 @@ Isti pojam se svuda zove isto: u ovom dokumentu, na dijagramima, u zadacima na t
 
 | Pojam | U kodu | Značenje |
 |---|---|---|
-| Korisnik | `User` | Osoba koja pravi raspored. Jedina vrsta naloga u sistemu. |
+| Korisnik | `User` | Osoba sa nalogom. Administrator pravi raspored, čitalac vidi konačni raspored. |
 | Nastavnik | `Teacher` | Nastavnik ili saradnik koji drži nastavu. Podatak u sistemu, nema nalog. |
 | Studijski program | `StudyProgram` | Na primer RN, RI, SI, S, MD. |
 | Predmet | `Course` | Predmet sa nedeljnim fondom predavanja i vežbi. |
@@ -41,10 +41,11 @@ Isti pojam se svuda zove isto: u ovom dokumentu, na dijagramima, u zadacima na t
 
 ## 3. Korisnici
 
-- Korisnici su ljudi koji prave raspored. Svi imaju ista prava. Više naloga postoji da posao ne bi zavisio od jedne osobe.
-- Nema registracije. Naloge unosi administrator sistema pri instalaciji ili postojeći korisnik.
-- Prijava je imejlom i lozinkom. Lozinke se čuvaju heširane, a sesija je u kolačiću koji skripte na stranici ne mogu da pročitaju.
-- Nastavnici i studenti se ne prijavljuju. Raspored dobijaju kao izvezen fajl.
+- Postoje dve uloge. Administratori prave raspored i svi imaju ista prava. Više ih je da posao ne bi zavisio od jedne osobe. Čitaoci vide samo konačni raspored tekućeg semestra.
+- Prijava je fakultetskim Google nalogom. U sistemu nema lozinki. Sesija je u kolačiću koji skripte na stranici ne mogu da pročitaju.
+- Nema registracije. Prvog administratora pravi komanda pri instalaciji, a ostale unosi postojeći administrator po imejlu. Svaki drugi nalog sa domena fakulteta pri prvoj prijavi postaje čitalac.
+- Bez prijave se ne vidi ništa. Nastavnici i studenti se prijavljuju kao čitaoci ili raspored dobijaju kao izvezen fajl.
+- Prijava i uloge se uvode poslednje. Do tada sistem radi samo na lokalnom računaru. Obrazloženje i redosled su u [bezbednosnoj proceni](bezbednost.md).
 - Sistem beleži ko je i kada napravio izmenu, najmanje za verzije rasporeda, ručna pomeranja i uvoze.
 
 ## 4. Funkcionalni zahtevi
@@ -387,8 +388,6 @@ Redosled izvođenja:
 | Da li je fond časova po terminu ili ukupan | Pretpostavka: po terminu. |
 | Koja biblioteka za prvi pravi generator | Nije izabrana. |
 | Opšti CSV uvoz sa mapiranjem kolona | Ideja za kasnije. |
-| Javni prikaz rasporeda za studente i nastavnike | Ideja niskog prioriteta. |
-| Prijava fakultetskim Google nalogom | Mogući predlog u fazi bezbednosti. |
 
 ## 10. Organizacija rada
 

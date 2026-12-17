@@ -3,6 +3,7 @@
 Sistem za automatsko kreiranje rasporeda nastave na fakultetu. Master rad, Računarski fakultet.
 
 - [Specifikacija](docs/specifikacija.md)
+- [Bezbednosna procena](docs/bezbednost.md)
 - [Tabla sa zadacima](https://github.com/users/xstraza/projects/1)
 
 ## Pokretanje
@@ -86,5 +87,5 @@ npm run dev
 |---|---|
 | `backend/` | API: FastAPI, SQLAlchemy, Alembic migracije, pytest testovi |
 | `frontend/` | Veb interfejs: React, TypeScript, Vite, Vitest testovi |
-| `docs/` | Specifikacija |
+| `docs/` | Specifikacija i bezbednosna procena |
 | `data/` | Lokalni fajlovi sa podacima, nisu u repozitorijumu |
