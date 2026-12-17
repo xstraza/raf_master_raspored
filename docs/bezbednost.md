@@ -1,6 +1,6 @@
 # Bezbednosna procena: registar rizika i plan
 
-Procena sistema prema [OWASP Top 10:2025](https://top10.owasp.org/2025/). Dokument opisuje stanje koda na dan 17. 12. 2026. i dopunjava se kako se koraci iz plana budu spajali.
+Procena sistema prema [OWASP Top 10:2025](https://top10.owasp.org/2025/). 
 
 - [Specifikacija](specifikacija.md)
 - [Zadaci faze bezbednosti](https://github.com/xstraza/raf_master_raspored/milestone/3)
@@ -18,7 +18,7 @@ Rizik se procenjuje prema okruženju u kom će sistem raditi, a ne prema tome ka
 | Obim ove nedelje | Ovaj dokument, zadaci na tabli, automatske provere (#3) i zatvaranje razvojnog okruženja prema mreži (#57). |
 | Redosled ostalog | Uz razvoj funkcija. Prijava i uloge (#10) dolaze poslednje. |
 
-Iz poslednjeg reda sledi pravilo: **sistem se ne postavlja u okruženje dostupno sa interneta pre nego što su prijava i uloge spojene.**
+Iz poslednjeg reda sledi pravilo: sistem se ne postavlja u okruženje dostupno sa interneta pre nego što su prijava i role mergovane.
 
 ## 2. Inventar
 
@@ -72,14 +72,14 @@ Finansijskih podataka nema. Posle odluke o prijavi nema ni lozinki.
 | `/api/health` | Svako | Nema ulaza |
 | `/docs`, `/redoc`, `/openapi.json` | Svako | Nema ulaza |
 | Uvoz iz komandne linije | Operater | Provera celog fajla pre upisa, sve ili ništa |
-| PostgreSQL, priključak 5432 | Svako na istoj mreži, lozinka `raspored` | |
-| Zahtev za spajanje na GitHub-u | Autor. Repozitorijum je javan. | Od #3: automatske provere |
+| PostgreSQL, port 5432 | Svako na istoj mreži, lozinka `raspored` | |
+| Zahtev za merge na GitHub-u | Autor. Repozitorijum je javan. | Od #3: automatske provere |
 
 ### Zavisnosti
 
-- Bekend: šest direktnih zavisnosti u `backend/pyproject.toml`, bez donje ili gornje granice verzije. Tačne verzije i heševi su u `backend/uv.lock`, a slika se gradi sa `uv sync --frozen`.
-- Frontend: tri zavisnosti u radu i sedam razvojnih u `frontend/package.json`. Tačne verzije su u `package-lock.json`, a slika se gradi sa `npm ci`.
-- Slike: `postgres:17`, `python:3.12-slim`, `node:22-slim`, `ghcr.io/astral-sh/uv:0.5`. Oznake su pokretne, nisu vezane za heš.
+- Bekend: šest direktnih zavisnosti u `backend/pyproject.toml`, bez donje ili gornje granice verzije. Tačne verzije i heševi su u `backend/uv.lock`, a image se gradi sa `uv sync --frozen`.
+- Frontend: tri zavisnosti u radu i sedam razvojnih u `frontend/package.json`. Tačne verzije su u `package-lock.json`, a image se gradi sa `npm ci`.
+- Docker images: `postgres:17`, `python:3.12-slim`, `node:22-slim`, `ghcr.io/astral-sh/uv:0.5`. Oznake su pokretne, nisu vezane za heš.
 
 ## 3. Arhitektura i granice poverenja
 
@@ -135,7 +135,7 @@ flowchart LR
 | 2 | Token o identitetu | Provera potpisa, izdavaoca i domena na serveru. Uloga se nikad ne čita iz tokena. |
 | 3 | Upiti | Parametrizovani upiti kroz ORM. Baza nije dostupna van servera. |
 | 4 | Fajl za uvoz | Pristup serveru. Fajl se ceo proverava pre upisa. |
-| 5 | Biblioteke i slike | Zaključane verzije sa heševima, provera poznatih ranjivosti. |
+| 5 | Libraries i Images | Zaključane verzije sa heševima, provera poznatih ranjivosti. |
 | 6 | Kod koji stiže na server | Zaštićena grana `main`, obavezne provere. |
 
 Danas prelazi 1, 5 i 6 nemaju zaštitu osim provere ulaza, a prelaz 2 ne postoji.
@@ -161,7 +161,7 @@ Ocene važe za ciljno okruženje. Kolona „Danas ublažava” kaže zašto rizi
 |---|---|---|---|---|---|---|---|
 | R1 | A01 | Da | Svi zahtevi pod `/api` | Bilo ko čita imejlove nastavnika, menja ili briše matične podatke i pomera časove, bez prijave. | Prijava i provera uloge na serveru, podrazumevano zabranjeno za ceo API. | Visok | #10 |
 | R2 | A01 | Da | Budući prikaz za čitaoce | Čitalac promenom adrese ili identifikatora dobije radnu verziju ili spisak nastavnika sa imejlovima. | Poseban zahtev samo za čitanje, sa najmanjim skupom polja. Ostalo traži administratora. | Srednji | #28 |
-| R3 | A02 | Da | `docker-compose.yml` | Priključci 5432, 8000 i 5173 objavljeni su na svim interfejsima. Na zajedničkoj mreži drugi uređaj doseže otvoren API i bazu sa lozinkom `raspored`. | Vezati priključke za `127.0.0.1`. | Visok | #57 |
+| R3 | A02 | Da | `docker-compose.yml` | Portovi 5432, 8000 i 5173 objavljeni su na svim interfejsima. Na zajedničkoj mreži drugi uređaj doseže otvoren API i bazu sa lozinkom `raspored`. | Vezati portove za `127.0.0.1`. | Visok | #57 |
 | R4 | A02 | Da | `docker-compose.yml`, `backend/Dockerfile`, `backend/app/config.py` | Razvojno podešavanje dospe u produkciju: `--reload`, razvojni server frontenda, podrazumevana lozinka baze upisana u kod, otvoren `/docs`. | Poseban produkcioni profil. Tajne samo iz okruženja, bez podrazumevanih vrednosti. | Visok | #58 |
 | R5 | A03 | Da | `backend/uv.lock`, `frontend/package-lock.json` | Biblioteka sa poznatom ranjivošću ostane u upotrebi jer je niko ne proverava. | `pip-audit` i `npm audit` na svakom zahtevu za spajanje, Dependabot za bezbednosne ispravke, SBOM. | Srednji | #3 |
 | R6 | A03, A08 | Da | Grana `main`, GitHub Actions | Izmena stigne u `main` bez ijedne provere. Grana nije zaštićena. | Zaštita grane, obavezne provere, token samo za čitanje, akcije vezane za heš. | Srednji | #3 |
