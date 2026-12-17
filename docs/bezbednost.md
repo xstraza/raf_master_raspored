@@ -213,7 +213,7 @@ Ocene važe za ciljno okruženje. Kolona „Danas ublažava” kaže zašto rizi
 | A06 Insecure Design | Da | Nema ograničenja učestalosti (R12), a dizajn uloga tek nastaje (R13). Cena, plaćanje i koraci koji mogu da se preskoče ne postoje. Pravila smeštaja (zauzet termin, radni dan) već se proveravaju na serveru. |
 | A07 Authentication Failures | Da | Autentikacije nema (R14). Posle odluke o prijavi nisu relevantni pogađanje lozinke, slabe lozinke i token za obnovu lozinke, jer ih proverava Google. |
 | A08 Software or Data Integrity Failures | Delimično | Nema spoljnih poziva ka aplikaciji, automatskog ažuriranja ni deserijalizacije objekata: ulaz je JSON proveren šemom. Ostaju fajl za uvoz (R15) i tok isporuke (R6). |
-| A09 Security Logging & Alerting Failures | Da | Beleže se samo ručna pomeranja, i to bez korisnika (R16). Upozorenja nisu planirana: vidi odeljak 7. |
+| A09 Security Logging & Alerting Failures | Da | Beleže se samo ručna pomeranja, i to bez korisnika (R16). Upozorenja nisu planirana: vidi odeljak 8. |
 | A10 Mishandling of Exceptional Conditions | Delimično | Greške ne otkrivaju detalje, uvoz je sve ili ništa, a pomeranje zaključava verziju. Ostaju veličina zahteva (R17) i neobrađen sukob u bazi (R18). Spoljni poziv bez vremenskog ograničenja nastaje tek sa prijavom i rešava se u #10. |
 
 ## 6. Plan
@@ -245,7 +245,13 @@ Svaki korak je zadatak na tabli sa svojom granom i zahtevom za spajanje. Uz svak
 | #10 | Bez sesije 401. Čitalac na administratorskom zahtevu 403. Nalog van domena odbijen. Sesija ne važi posle odjave. Identifikator sesije se menja pri prijavi. |
 | #28 | Odgovor za čitaoca ne sadrži imejlove ni radne verzije. Svaki drugi zahtev vraća 403. |
 
-## 7. Preostali rizici i prihvaćena ograničenja
+## 7. Sprovedene kontrole
+
+| Rizik | Kontrola | Izmenjeno | Dokaz |
+|---|---|---|---|
+| R3 | Priključci baze, API-ja i interfejsa vezani su za `127.0.0.1`. | `docker-compose.yml` | `docker compose ps` prikazuje `127.0.0.1:5432`, `127.0.0.1:8000` i `127.0.0.1:5173`. Na `localhost` API vraća 200. Na adresi računara u lokalnoj mreži API ne odgovara, a priključak baze je zatvoren. Provereno 17. 12. 2026. (#57) |
+
+## 8. Preostali rizici i prihvaćena ograničenja
 
 | Ograničenje | Zašto se prihvata | Šta ga nadoknađuje |
 |---|---|---|
@@ -257,7 +263,7 @@ Svaki korak je zadatak na tabli sa svojom granom i zahtevom za spajanje. Uz svak
 | Višefaktorska autentikacija se ne uvodi u aplikaciji. | Sprovodi je Google na nalogu fakulteta. | |
 | Podaci u bazi nisu šifrovani po kolonama. | Nema lozinki ni finansijskih podataka. | Šifrovan disk i kopije u produkcionom profilu (#58). |
 
-## 8. Izvori
+## 9. Izvori
 
 - [OWASP Top 10:2025](https://top10.owasp.org/2025/)
 - [OWASP Cheat Sheet Series](https://cheatsheetseries.owasp.org/)
