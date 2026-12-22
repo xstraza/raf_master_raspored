@@ -4,6 +4,9 @@
 
 Briše postojeće podatke (osim korisničkih naloga) i učitava fajl. Fajl je raspored
 sa časovima i terminima, ili samo raspodela nastave.
+
+Dok je neki semestar pokrenut, uvoz se odbija: obrisao bi događaje i izmene termina,
+kojih nema ni u jednom fajlu. Sa --force se ipak izvršava.
 """
 
 import argparse
@@ -12,12 +15,13 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.importing.data import ImportFileError
 from app.importing.loader import ImportReport, load
 from app.importing.schedule_reader import read_import_file
-from app.models import Term
+from app.models import Semester, Term
 
 TERM_NAMES = {Term.WINTER: "zimski", Term.SUMMER: "letnji"}
 
@@ -32,6 +36,7 @@ def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Sessio
     parser = argparse.ArgumentParser(prog="python -m app.importing", description="Uvoz raspodele nastave.")
     parser.add_argument("path", type=Path, help="JSON fajl sa rasporedom ili raspodelom")
     parser.add_argument("--academic-year", type=academic_year, required=True, help="na primer 2026/27")
+    parser.add_argument("--force", action="store_true", help="uvezi i kad je neki semestar pokrenut")
     arguments = parser.parse_args(argv)
 
     if session_factory is None:
@@ -42,6 +47,13 @@ def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Sessio
     try:
         data = read_import_file(arguments.path)
         with session_factory() as session:
+            started = [] if arguments.force else started_semesters(session)
+            if started:
+                print("Uvoz nije izvršen. Ništa nije izmenjeno.", file=sys.stderr)
+                print(f"  Pokrenut semestar: {', '.join(started)}.", file=sys.stderr)
+                print("  Uvoz briše sve podatke, i događaje i izmene termina tog semestra.", file=sys.stderr)
+                print("  Ako to zaista treba, ponovite komandu sa --force.", file=sys.stderr)
+                return 1
             report = load(session, data, arguments.academic_year)
             session.commit()
     except ImportFileError as error:
@@ -52,6 +64,14 @@ def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Sessio
 
     print_report(report, arguments.academic_year)
     return 0
+
+
+def started_semesters(session: Session) -> list[str]:
+    """Nazivi pokrenutih semestara, na primer "2026/27 zimski"."""
+    semesters = session.scalars(
+        select(Semester).where(Semester.start_date.is_not(None)).order_by(Semester.academic_year, Semester.id)
+    )
+    return [f"{semester.academic_year} {TERM_NAMES[semester.term]}" for semester in semesters]
 
 
 def print_report(report: ImportReport, year: str) -> None:

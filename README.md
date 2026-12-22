@@ -61,6 +61,8 @@ docker compose exec backend python -m app.importing tests/data/raspodela_primer.
 
 Komanda ispisuje šta je uvezla i upozorenja o nedoslednostima u fajlu. Ako fajl ima greške, ispisuje ih i ništa ne menja.
 
+Dok je neki semestar pokrenut, komanda odbija uvoz i ništa ne menja, jer bi obrisala događaje i izmene termina tog semestra. Sa `--force` se uvoz ipak izvršava.
+
 ## Razvoj bez Dockera
 
 Bekend koristi [uv](https://docs.astral.sh/uv/) i Python 3.12:
