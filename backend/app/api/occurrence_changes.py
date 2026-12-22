@@ -1,4 +1,6 @@
-"""Izmene termina: otkazivanje jednog termina časa u pokrenutom semestru."""
+"""Izmene termina: otkazivanje jednog termina časa u pokrenutom semestru, nadoknada i stanje."""
+
+import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -6,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.errors import Conflict, get_or_404
 from app.api.occupancy import calendar, class_meets_event, makeup_conflict
 from app.api.placements import placement_out
-from app.api.schemas import Makeup, OccurrenceCancel, OccurrenceChangeOut
+from app.api.schemas import ChangeStatus, Makeup, OccurrenceCancel, OccurrenceChangeOut, OccurrenceChangeUpdate
 from app.dated import Calendar, Occurrence, in_semester, week_start
 from app.db import get_session
 from app.models import ChangeLog, OccurrenceChange, Room, Semester
@@ -25,6 +27,19 @@ def original(dated: Calendar, change: OccurrenceChange) -> Occurrence:
     return Occurrence(placement=placement, date=change.original_date, start_slot=placement.start_slot, room=placement.room)
 
 
+def today() -> datetime.date:
+    return datetime.date.today()
+
+
+def status_of(change: OccurrenceChange, day: datetime.date) -> ChangeStatus:
+    """Stanje izmene termina na dati dan. Nadoknada je prošla od dana posle svog datuma."""
+    if change.no_makeup:
+        return "no_makeup"
+    if change.new_date is None:
+        return "pending"
+    return "made_up" if change.new_date < day else "scheduled"
+
+
 def change_out(dated: Calendar, change: OccurrenceChange) -> OccurrenceChangeOut:
     occurrence, makeup = original(dated, change), dated.makeup(change)
     return OccurrenceChangeOut(
@@ -32,6 +47,8 @@ def change_out(dated: Calendar, change: OccurrenceChange) -> OccurrenceChangeOut
         reason=change.reason,
         original=placement_out(occurrence.placement, occurrence),
         makeup=None if makeup is None else placement_out(makeup.placement, makeup),
+        no_makeup=bool(change.no_makeup),
+        status=status_of(change, today()),
     )
 
 
@@ -60,6 +77,8 @@ def schedule_makeup(session: Session, dated: Calendar, change: OccurrenceChange,
         raise HTTPException(status_code=422, detail="Dan nije radni dan semestra.")
     if data.start_slot + duration > semester.slots_per_day:
         raise HTTPException(status_code=422, detail="Čas ne staje u dan od izabranog slota.")
+    if change.no_makeup:
+        raise Conflict("Termin je označen kao „bez nadoknade”. Prvo skinite oznaku.")
     room = session.get(Room, data.room_id)
     if room is None:
         raise HTTPException(status_code=422, detail="Učionica ne postoji.")
@@ -147,6 +166,26 @@ def set_makeup(change_id: int, data: Makeup, session: Session = Depends(get_sess
             details={"from": before, "to": makeup_details(change)},
         )
     )
+    session.commit()
+    return change_out(calendar(session, semester), change)
+
+
+@router.patch("/occurrence-changes/{change_id}", response_model=OccurrenceChangeOut)
+def update_change(change_id: int, data: OccurrenceChangeUpdate, session: Session = Depends(get_session)):
+    """Označava da se otkazan termin neće nadoknaditi, ili skida tu oznaku."""
+    change, semester = locked(session, change_id)
+    if data.no_makeup and change.new_date is not None:
+        raise Conflict("Termin ima nadoknadu, pa ne može da bude „bez nadoknade”. Prvo uklonite nadoknadu.")
+    if change.no_makeup != data.no_makeup:
+        change.no_makeup = data.no_makeup
+        session.add(
+            ChangeLog(
+                entity="occurrence_change",
+                entity_id=change.id,
+                action="no_makeup",
+                details={"no_makeup": data.no_makeup},
+            )
+        )
     session.commit()
     return change_out(calendar(session, semester), change)
 

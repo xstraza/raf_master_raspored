@@ -144,7 +144,7 @@ describe("events and waiting occurrences in the rules", () => {
 
   it("a waiting occurrence is blocked by the regular class of the same course in another week", () => {
     const regular = { ...moving, date: "2026-10-22" };
-    const cancelled = waiting({ id: 7, reason: null, original: { ...moving, date: "2026-10-15" }, makeup: null });
+    const cancelled = waiting({ id: 7, reason: null, original: { ...moving, date: "2026-10-15" }, makeup: null, no_makeup: false, status: "pending" });
     expect(cancelled).toMatchObject({ id: -7, change_id: 7, original_date: "2026-10-15" });
     expect(conflictsOf(cancelled, [regular])).toEqual([regular]);
     expect(dropAt(cancelled, { day: 3, slot: 1 }, busySlots([regular]), [regular], rooms, 12).kind).toBe("invalid");

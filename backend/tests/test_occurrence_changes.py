@@ -39,7 +39,14 @@ def test_occurrence_is_cancelled_and_logged(client, session, started):
 
     assert response.status_code == 201
     change = response.json()
-    assert change == {"id": change["id"], "reason": "Bolovanje", "original": lecture, "makeup": None}
+    assert change == {
+        "id": change["id"],
+        "reason": "Bolovanje",
+        "original": lecture,
+        "makeup": None,
+        "no_makeup": False,
+        "status": "pending",
+    }
     log = session.scalars(select(ChangeLog).where(ChangeLog.entity == "occurrence_change")).one()
     assert (log.entity_id, log.action) == (change["id"], "cancel")
     assert log.details == {

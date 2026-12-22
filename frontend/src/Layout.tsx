@@ -11,6 +11,7 @@ const links = [
   { to: "/grupe", label: s.nav.groups },
   { to: "/raspodela", label: s.nav.allocations },
   { to: "/raspored", label: s.nav.schedule },
+  { to: "/otkazani-casovi", label: s.nav.changes },
 ];
 
 export default function Layout() {

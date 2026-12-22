@@ -1,7 +1,7 @@
 """Oblik podataka koje API vraća i prima."""
 
 import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
 
@@ -161,6 +161,10 @@ class EventOut(ApiModel):
     room: RoomRef
 
 
+# Stanje izmene termina: čeka nadoknadu, nadoknada je zakazana, nadoknada je prošla, ili je neće biti.
+ChangeStatus = Literal["pending", "scheduled", "made_up", "no_makeup"]
+
+
 class OccurrenceChangeOut(ApiModel):
     """Izmena termina: otkazan termin časa, kakav je bio u svojoj nedelji."""
 
@@ -170,6 +174,8 @@ class OccurrenceChangeOut(ApiModel):
     original: PlacementOut
     # Nadoknada, ili prazno dok nije zakazana.
     makeup: PlacementOut | None = None
+    no_makeup: bool = False
+    status: ChangeStatus
 
 
 class WeekDayOut(ApiModel):
@@ -365,6 +371,10 @@ class EventUpdate(BaseModel):
     start_slot: Annotated[int, Field(ge=0)] = None
     duration_slots: Positive = None
     room_id: int = None
+
+
+class OccurrenceChangeUpdate(BaseModel):
+    no_makeup: bool
 
 
 class Makeup(BaseModel):
