@@ -6,10 +6,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import Conflict, get_or_404
 from app.api.events import event_out
-from app.api.occupancy import events_between, final_placements, final_version
+from app.api.occupancy import calendar, events_between, final_placements, final_version, occurrence_changes
+from app.api.occurrence_changes import change_out
 from app.api.placements import placement_out
 from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart, WeekDayOut, WeekOut
-from app.dated import in_semester, non_teaching_label, week_occurrences, week_start
+from app.dated import in_semester, non_teaching_label, week_start
 from app.db import get_session
 from app.models import (
     Allocation,
@@ -90,6 +91,7 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
         return ScheduleOut(**grid, placements=[placement_out(p) for p in placements])
 
     monday = week_start(week)
+    dated = calendar(session, semester)
     dates = [(day, monday + datetime.timedelta(days=day)) for day in semester.days]
     return ScheduleOut(
         **grid,
@@ -105,17 +107,22 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
                 for day, date in dates
             ],
         ),
-        placements=[placement_out(o.placement, o) for o in week_occurrences(semester, placements, monday)],
+        placements=[placement_out(o.placement, o) for o in dated.week(monday)],
         events=[
             event_out(event)
             for event in events_between(session, semester.id, monday, monday + datetime.timedelta(days=6))
         ],
+        pending=[change_out(dated, change) for change in dated.changes if change.new_date is None],
     )
 
 
-def dated_data(semester: Semester) -> str:
+def dated_data(session: Session, semester: Semester) -> str:
     """Šta semestar ima vezano za datume, za poruku, ili prazno ako nema ništa."""
-    found = [("neradni periodi", len(semester.non_teaching_periods)), ("događaji", len(semester.events))]
+    found = [
+        ("neradni periodi", len(semester.non_teaching_periods)),
+        ("događaji", len(semester.events)),
+        ("izmene termina", len(occurrence_changes(session, semester.id))),
+    ]
     return ", ".join(f"{name} ({number})" for name, number in found if number)
 
 
@@ -149,7 +156,7 @@ def stop_semester(semester_id: int, session: Session = Depends(get_session)):
     semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
     if not semester.started:
         raise Conflict("Semestar nije pokrenut.")
-    dated = dated_data(semester)
+    dated = dated_data(session, semester)
     if dated:
         raise Conflict(f"Pokretanje ne može da se poništi dok semestar ima podatke vezane za datume: {dated}.")
 

@@ -1152,3 +1152,48 @@ main:has(.day-view) {
   width: auto;
   margin-bottom: 0.75rem;
 }
+
+/* Otkazivanje termina: dugme na času, vidljivo pod mišem. */
+.block-cancel,
+.hour-cancel {
+  padding: 0 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: white;
+  color: var(--danger);
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.block-cancel {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: none;
+}
+
+.block:hover .block-cancel,
+.block-cancel:focus-visible {
+  display: block;
+}
+
+.hour-cancel {
+  order: 1;
+  align-self: flex-start;
+  margin-left: auto;
+}
+
+.pending {
+  margin-top: 1rem;
+}
+
+.pending summary {
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.pending table {
+  width: auto;
+  margin-bottom: 0.75rem;
+}

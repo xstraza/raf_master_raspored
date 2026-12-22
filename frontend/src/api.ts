@@ -89,6 +89,7 @@ export type PlacementGroup = Pick<StudentGroup, "id" | "name" | "study_program" 
 
 export type Placement = {
   id: number;
+  class_session_id: number;
   /** 0 je ponedeljak. */
   day: number;
   /** 0 je prvi slot u danu. */
@@ -112,6 +113,9 @@ export type WeekDay = { day: number; date: string; in_semester: boolean; non_tea
 /** Neradni period semestra: opseg datuma u kom se tipska nedelja ne izvodi. */
 export type NonTeachingPeriod = { id: number; semester_id: number; from_date: string; to_date: string; label: string };
 export type NonTeachingPeriodInput = Omit<NonTeachingPeriod, "id" | "semester_id">;
+
+/** Izmena termina: otkazan termin časa, sa prvobitnim datumom, slotom i učionicom. */
+export type OccurrenceChange = { id: number; reason: string | null; original: Placement };
 
 /** Događaj: jednokratno zauzeće učionice na određeni datum. Ne zauzima nastavnike ni grupe. */
 export type Event = {
@@ -142,6 +146,8 @@ export type Schedule = {
   placements: Placement[];
   /** Događaji izabrane nedelje. U tipskoj nedelji ih nema. */
   events: Event[];
+  /** Otkazani termini semestra koji još nemaju nadoknadu, iz svih nedelja. */
+  pending: OccurrenceChange[];
 };
 
 export type Health = { status: string; database: string };
@@ -215,6 +221,9 @@ export const api = {
   createEvent: (semesterId: number, input: EventInput) => post<Event>(`/api/semesters/${semesterId}/events`, input),
   updateEvent: (id: number, input: EventInput) => patch<Event>(`/api/events/${id}`, input),
   deleteEvent: (id: number) => remove(`/api/events/${id}`),
+  cancelOccurrence: (semesterId: number, class_session_id: number, date: string, reason: string) =>
+    post<OccurrenceChange>(`/api/semesters/${semesterId}/occurrence-changes`, { class_session_id, date, reason }),
+  restoreOccurrence: (id: number) => remove(`/api/occurrence-changes/${id}`),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 

@@ -165,6 +165,22 @@ export const s = {
       confirmDelete: (title: string) => `Obrisati događaj „${title}”?`,
       inHour: (count: number) => `Događaji (${count})`,
     },
+    cancel: {
+      action: "Otkaži termin",
+      title: "Otkazivanje termina",
+      question: (course: string, date: string, time: string) =>
+        `Čas „${course}” se ${date} u ${time} neće održati. Ostale nedelje se ne menjaju.`,
+      reason: "Razlog (po želji)",
+      pending: (count: number) => `Čeka nadoknadu (${count})`,
+      pendingHint: "Otkazani termini koji još nemaju nadoknadu, iz svih nedelja semestra.",
+      course: "Čas",
+      teacher: "Nastavnik",
+      when: "Otkazan termin",
+      room: "Učionica",
+      reasonColumn: "Razlog",
+      restore: "Vrati termin",
+      restoreError: "Termin nije mogao da se vrati.",
+    },
     nonTeaching: {
       title: (count: number) => `Neradni periodi (${count})`,
       hint: "U neradnom periodu nema redovnih časova. Praznik je period od jednog dana.",

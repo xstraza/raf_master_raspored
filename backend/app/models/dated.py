@@ -2,12 +2,12 @@
 
 import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.models.master import Room
-from app.models.semester import Semester
+from app.models.semester import ClassSession, Semester
 
 
 class NonTeachingPeriod(Base):
@@ -46,3 +46,37 @@ class Event(Base):
 
     semester: Mapped[Semester] = relationship(back_populates="events")
     room: Mapped[Room] = relationship()
+
+
+class OccurrenceChange(Base):
+    """Izmena termina: jedan termin časa je otkazan, sa opcionom nadoknadom na drugi datum.
+
+    Vezuje se za čas i nastavnu nedelju, a ne za prvobitni datum, pa ostaje ispravna
+    i ako se čas kasnije trajno pomeri. Prvobitni datum se čuva radi prikaza.
+    """
+
+    __tablename__ = "occurrence_changes"
+    __table_args__ = (
+        UniqueConstraint("class_session_id", "week_start"),
+        CheckConstraint("EXTRACT(ISODOW FROM week_start) = 1", name="week_start_is_monday"),
+        # Nadoknada ima datum, slot i učionicu, ili je nema.
+        CheckConstraint(
+            "(new_date IS NULL AND new_start_slot IS NULL AND new_room_id IS NULL)"
+            " OR (new_date IS NOT NULL AND new_start_slot IS NOT NULL AND new_room_id IS NOT NULL)",
+            name="makeup_is_whole",
+        ),
+        CheckConstraint("new_start_slot >= 0", name="new_start_slot_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_session_id: Mapped[int] = mapped_column(ForeignKey("class_sessions.id", ondelete="CASCADE"))
+    # Ponedeljak nastavne nedelje čiji se termin menja.
+    week_start: Mapped[datetime.date]
+    original_date: Mapped[datetime.date]
+    reason: Mapped[str | None] = mapped_column(String(255))
+    new_date: Mapped[datetime.date | None]
+    new_start_slot: Mapped[int | None]
+    new_room_id: Mapped[int | None] = mapped_column(ForeignKey("rooms.id"))
+
+    class_session: Mapped[ClassSession] = relationship()
+    new_room: Mapped[Room | None] = relationship()

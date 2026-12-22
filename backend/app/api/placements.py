@@ -39,6 +39,7 @@ def placement_out(placement: Placement, occurrence: Occurrence | None = None) ->
     class_session = placement.class_session
     return PlacementOut(
         id=placement.id,
+        class_session_id=class_session.id,
         day=placement.day if occurrence is None else occurrence.date.weekday(),
         start_slot=placement.start_slot if occurrence is None else occurrence.start_slot,
         duration_slots=class_session.duration_slots,

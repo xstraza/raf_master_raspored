@@ -371,11 +371,16 @@ export function DayGrid({
   );
 }
 
-function HourItem({ placement }: { placement: Placement }) {
+function HourItem({ placement, onCancel }: { placement: Placement; onCancel?: (placement: Placement) => void }) {
   const link = useScheduleLink();
   const color = colorStyle(colorKey(placement));
   return (
     <li>
+      {onCancel && (
+        <button type="button" className="hour-cancel" title={s.schedule.cancel.action} onClick={() => onCancel(placement)}>
+          ×
+        </button>
+      )}
       <span className={`swatch ${color.className}`} style={color.style} />
       <span>
         <strong>{placement.course.name}</strong> · {s.allocations.classTypes[placement.class_type]}
@@ -405,6 +410,7 @@ export function HourPanel({
   slot,
   filter,
   onClose,
+  onCancel,
 }: {
   schedule: Schedule;
   placements: Placement[];
@@ -413,6 +419,8 @@ export function HourPanel({
   slot: number;
   filter: Filter;
   onClose: () => void;
+  /** Bez ovoga termin ne može da se otkaže. */
+  onCancel?: (placement: Placement) => void;
 }) {
   const link = useScheduleLink();
   const { shown, others, events, free, teachers, groups } = hour(placements, rooms, day, slot, filter, schedule.events);
@@ -447,7 +455,7 @@ export function HourPanel({
       )}
       <ul className="hour-list">
         {shown.map((placement) => (
-          <HourItem key={placement.id} placement={placement} />
+          <HourItem key={placement.id} placement={placement} onCancel={onCancel} />
         ))}
       </ul>
       {others.length > 0 && (
@@ -455,7 +463,7 @@ export function HourPanel({
           <summary>{s.schedule.day.others(others.length)}</summary>
           <ul className="hour-list">
             {others.map((placement) => (
-              <HourItem key={placement.id} placement={placement} />
+              <HourItem key={placement.id} placement={placement} onCancel={onCancel} />
             ))}
           </ul>
         </details>
