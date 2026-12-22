@@ -19,12 +19,24 @@ NOT_FOUND = "Izmena termina ne postoji."
 
 
 def original(dated: Calendar, change: OccurrenceChange) -> Occurrence:
-    """Otkazan termin, kakav je bio u svojoj nedelji. Ako je dan u međuvremenu postao neradan, na prvobitnom datumu."""
+    """Otkazan termin, kakav je bio kad je otkazan.
+
+    Izmena nastala pre nego što su se slot i učionica čuvali uzima ih iz onoga što
+    za čas sada važi u toj nedelji.
+    """
     placement = next(p for p in dated.placements if p.class_session_id == change.class_session_id)
+    if change.original_room is not None:
+        return Occurrence(
+            placement=placement,
+            date=change.original_date,
+            start_slot=change.original_start_slot,
+            room=change.original_room,
+        )
     regular = dated.regular(placement, change.week_start)
     if regular is not None:
         return regular
-    return Occurrence(placement=placement, date=change.original_date, start_slot=placement.start_slot, room=placement.room)
+    slot = dated.move_for(change.class_session_id, change.week_start) or placement
+    return Occurrence(placement=placement, date=change.original_date, start_slot=slot.start_slot, room=slot.room)
 
 
 def today() -> datetime.date:
@@ -137,6 +149,8 @@ def cancel_occurrence(semester_id: int, data: OccurrenceCancel, session: Session
         class_session_id=placement.class_session_id,
         week_start=monday,
         original_date=data.date,
+        original_start_slot=regular.start_slot,
+        original_room=regular.room,
         reason=data.reason,
     )
     if data.makeup is not None:

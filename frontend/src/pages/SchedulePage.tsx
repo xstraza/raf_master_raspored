@@ -15,7 +15,7 @@ import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
 import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
 import { EventForm, EventList, eventTime, type EventDefaults } from "./Events";
-import { CancelDialog, PendingList } from "./Pending";
+import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice } from "./Pending";
 import { SemesterBar } from "./SemesterBar";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
@@ -442,18 +442,29 @@ export default function SchedulePage() {
   const [eventForm, setEventForm] = useState<Event | "new" | null>(null);
   // Termin izabrane nedelje koji se otkazuje.
   const [cancelling, setCancelling] = useState<Placement | null>(null);
+  // Redovan termin izabrane nedelje koji je prevučen i čeka izbor: samo on, ili on i svi naredni.
+  const [scope, setScope] = useState<ScopeChoice | null>(null);
 
   /**
-   * Pomera termin u izabranoj nedelji: redovan termin se otkazuje i nadoknađuje u jednom
-   * koraku, a otkazan termin ili postojeća nadoknada dobija novo mesto. Vraća poruku greške ili ništa.
+   * Pomera termin u izabranoj nedelji. Otkazan termin ili postojeća nadoknada odmah dobija
+   * novo mesto. Za redovan termin se prvo pita da li se pomera samo on ili on i svi naredni,
+   * pa se čuva iz tog dijaloga. Vraća poruku greške ili ništa.
    */
-  async function moveInWeek(placement: Placement, target: Target, room: Placement["room"]): Promise<string | null> {
+  async function moveInWeek(
+    placement: Placement,
+    target: Target,
+    room: Placement["room"],
+    warning: string | null = null,
+  ): Promise<string | null> {
     const date = schedule.data?.week?.days.find((candidate) => candidate.day === target.day)?.date;
     if (!semester || !date) return s.schedule.moveError;
-    const makeup = { date, start_slot: target.slot, room_id: room.id };
+    if (placement.change_id === null) {
+      setScope({ placement, target, room, warning });
+      return null;
+    }
     try {
-      if (placement.change_id !== null) await api.setMakeup(placement.change_id, makeup);
-      else await api.cancelOccurrence(semester.id, placement.class_session_id, placement.date!, "", makeup);
+      await api.setMakeup(placement.change_id, { date, start_slot: target.slot, room_id: room.id });
+      if (warning) setMoveWarning(warning);
       schedule.reload();
       return null;
     } catch (error) {
@@ -478,8 +489,13 @@ export default function SchedulePage() {
   }
 
   /** Pomera čas odmah, pa ga vraća ako server odbije. Vraća poruku greške, ili ništa ako je sačuvano. */
-  async function move(placement: Placement, target: Target, room = placement.room): Promise<string | null> {
-    if (week !== null) return moveInWeek(placement, target, room);
+  async function move(
+    placement: Placement,
+    target: Target,
+    room = placement.room,
+    warning: string | null = null,
+  ): Promise<string | null> {
+    if (week !== null) return moveInWeek(placement, target, room, warning);
     setMoved((previous) => ({
       ...previous,
       [placement.id]: { ...placement, day: target.day, start_slot: target.slot, room },
@@ -511,13 +527,15 @@ export default function SchedulePage() {
   const moveInRoom: MoveInRoom = async (placement, target, room, warning) => {
     setMoveError(null);
     setMoveWarning(null);
-    const error = await move(placement, target, { id: room.id, name: room.name });
+    const warned = warning ? s.schedule.day.movedWithWarning(placement.course.name, warning) : null;
+    const error = await move(placement, target, { id: room.id, name: room.name }, warned);
     if (error) {
       setMoveError(error);
       return;
     }
     remember(placement);
-    if (warning) setMoveWarning(s.schedule.day.movedWithWarning(placement.course.name, warning));
+    // U izabranoj nedelji se upozorenje prikazuje tek kad se pomeranje sačuva.
+    if (warned && week === null) setMoveWarning(warned);
   };
 
   async function moveToChosenRoom() {
@@ -620,6 +638,20 @@ export default function SchedulePage() {
     return (
       <>
         <PendingList schedule={data} onChange={schedule.reload} />
+        <PermanentList schedule={data} onChange={schedule.reload} />
+        {scope && (
+          <ScopeDialog
+            semester={semester}
+            schedule={data}
+            choice={scope}
+            onClose={() => setScope(null)}
+            onSaved={() => {
+              if (scope.warning) setMoveWarning(scope.warning);
+              setScope(null);
+              schedule.reload();
+            }}
+          />
+        )}
         {cancelling && (
           <CancelDialog
             semester={semester}

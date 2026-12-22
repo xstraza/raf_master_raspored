@@ -178,8 +178,8 @@ Tipska nedelja ostaje izvor istine. Smeštaji i ugovor generatora se ne menjaju.
 
 **Trajna pomeranja**
 
-- Trajno pomeranje je pravilo: od datuma X čas je u zadatom danu, početnom slotu i učionici. Ranije nedelje ostaju kako su bile.
-- Čas može da ima više pravila. Na svaki datum važi poslednje pravilo koje je počelo, a ako ga nema, smeštaj iz konačne verzije.
+- Trajno pomeranje je pravilo: od nastavne nedelje u kojoj je termin prevučen čas je u zadatom danu, početnom slotu i učionici. Ranije nedelje ostaju kako su bile.
+- Čas može da ima više pravila. U svakoj nedelji važi poslednje pravilo koje je počelo, a ako ga nema, smeštaj iz konačne verzije.
 - Izmene termina koje čas već ima u kasnijim nedeljama ostaju.
 - Kad korisnik prevuče termin, bira da li pomera samo taj termin ili taj i sve naredne.
 
@@ -430,6 +430,8 @@ erDiagram
         int class_session_id FK
         date week_start "ponedeljak nastavne nedelje"
         date original_date
+        int original_start_slot
+        int original_room_id FK
         string reason "opciono"
         bool no_makeup
         date new_date "prazno dok nema nadoknade"
@@ -439,7 +441,7 @@ erDiagram
     PlacementChange {
         int id PK
         int class_session_id FK
-        date effective_from
+        date week_start "ponedeljak prve nedelje u kojoj važi"
         int room_id FK
         int day
         int start_slot

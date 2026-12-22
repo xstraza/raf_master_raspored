@@ -212,9 +212,21 @@ export const s = {
       tray: "Čeka nadoknadu:",
       trayItem: (course: string, kind: string, date: string) => `${course} · ${kind} · ${date}`,
       dragHint:
-        "Termin se pomera prevlačenjem i menja se samo u ovoj nedelji. Otkazan termin se prevlači iz trake „Čeka nadoknadu” u bilo koju nedelju. Ako je učionica zauzeta, bira se druga.",
+        "Termin se pomera prevlačenjem, samo u ovoj nedelji ili od ove nedelje do kraja semestra. Otkazan termin se prevlači iz trake „Čeka nadoknadu” u bilo koju nedelju. Ako je učionica zauzeta, bira se druga.",
       dayDragHint:
-        "Termin se prevlači levo-desno u drugi sat, a gore-dole u drugu učionicu, i menja se samo u ovoj nedelji. U drugi dan se prelazi zadržavanjem nad karticom dana.",
+        "Termin se prevlači levo-desno u drugi sat, a gore-dole u drugu učionicu, samo u ovoj nedelji ili od ove nedelje do kraja semestra. U drugi dan se prelazi zadržavanjem nad karticom dana.",
+    },
+    permanent: {
+      title: "Pomeranje termina",
+      question: (course: string, day: string, time: string, room: string) =>
+        `Čas „${course}” se pomera u ${day} u ${time}, učionica ${room}. Da li se pomera samo ovaj termin ili ovaj i svi naredni?`,
+      onlyThis: "Samo ovaj termin",
+      allFollowing: "Ovaj i svi naredni",
+      list: (count: number) => `Trajna pomeranja (${count})`,
+      listHint: "Od navedene nedelje do kraja semestra čas je u novom terminu. Ranije nedelje ostaju kako su bile.",
+      from: "Važi od",
+      slot: "Novi termin",
+      deleteError: "Trajno pomeranje nije moglo da se obriše.",
     },
     nonTeaching: {
       title: (count: number) => `Neradni periodi (${count})`,

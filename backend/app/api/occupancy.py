@@ -13,6 +13,7 @@ from app.models import (
     Event,
     OccurrenceChange,
     Placement,
+    PlacementChange,
     ScheduleStatus,
     ScheduleVersion,
     Semester,
@@ -48,10 +49,51 @@ def occurrence_changes(session: Session, semester_id: int) -> list[OccurrenceCha
             .join(OccurrenceChange.class_session)
             .join(ClassSession.allocation)
             .where(Allocation.semester_id == semester_id)
-            .options(selectinload(OccurrenceChange.new_room))
+            .options(selectinload(OccurrenceChange.new_room), selectinload(OccurrenceChange.original_room))
             .order_by(OccurrenceChange.original_date, OccurrenceChange.id)
         )
     )
+
+
+def placement_changes(session: Session, semester_id: int) -> list[PlacementChange]:
+    """Trajna pomeranja svih časova semestra, po nedelji od koje važe."""
+    return list(
+        session.scalars(
+            select(PlacementChange)
+            .join(PlacementChange.class_session)
+            .join(ClassSession.allocation)
+            .where(Allocation.semester_id == semester_id)
+            .options(selectinload(PlacementChange.room))
+            .order_by(PlacementChange.week_start, PlacementChange.id)
+        )
+    )
+
+
+def class_conflicts(session: Session, dated: Calendar, class_session_id: int, monday: datetime.date) -> list[str]:
+    """Sva preklapanja redovnih termina jednog časa od date nedelje do kraja semestra, za poruku.
+
+    Svaki termin se poredi sa ostalim časovima i nadoknadama tog datuma i sa
+    događajima u njegovoj učionici. Otkazani termini se ne gledaju.
+    """
+    placement = dated.placement_of(class_session_id)
+    weeks = dated.weeks_from(monday)
+    if placement is None or not weeks:
+        return []
+    events = events_between(session, dated.semester.id, weeks[0], dated.semester.end_date)
+    found = []
+    for week in weeks:
+        own = dated.in_week(placement, week)
+        if own is None:
+            continue
+        for other in dated.on(own.date):
+            shared = None if other.placement.id == placement.id else shared_resource(own, other)
+            if shared is not None:
+                found.append(f"{format_date(own.date)} sa časom „{other.course_name}” ({shared})")
+        for event in events:
+            taken = overlaps(own.start_slot, own.duration_slots, event.start_slot, event.duration_slots)
+            if event.date == own.date and event.room_id == own.room.id and taken:
+                found.append(f"{format_date(own.date)} sa događajem „{event.title}” (učionica {own.room.name})")
+    return found
 
 
 def calendar(session: Session, semester: Semester) -> Calendar:
@@ -60,6 +102,7 @@ def calendar(session: Session, semester: Semester) -> Calendar:
         semester=semester,
         placements=final_placements(session, semester.id),
         changes=occurrence_changes(session, semester.id),
+        moves=placement_changes(session, semester.id),
     )
 
 

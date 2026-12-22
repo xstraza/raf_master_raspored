@@ -83,7 +83,7 @@ function errorMessage(error: unknown, fallback: string): string {
 }
 
 /** Dijalog iznad stranice. Otvoren je dok je prikazan, a zatvara ga roditelj. */
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {

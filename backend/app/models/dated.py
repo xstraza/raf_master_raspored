@@ -75,6 +75,9 @@ class OccurrenceChange(Base):
     week_start: Mapped[datetime.date]
     original_date: Mapped[datetime.date]
     reason: Mapped[str | None] = mapped_column(String(255))
+    # Slot i učionica otkazanog termina. Prazno kod izmena nastalih pre nego što su se čuvali.
+    original_start_slot: Mapped[int | None]
+    original_room_id: Mapped[int | None] = mapped_column(ForeignKey("rooms.id"))
     new_date: Mapped[datetime.date | None]
     new_start_slot: Mapped[int | None]
     new_room_id: Mapped[int | None] = mapped_column(ForeignKey("rooms.id"))
@@ -82,4 +85,32 @@ class OccurrenceChange(Base):
     no_makeup: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
     class_session: Mapped[ClassSession] = relationship()
-    new_room: Mapped[Room | None] = relationship()
+    new_room: Mapped[Room | None] = relationship(foreign_keys=[new_room_id])
+    original_room: Mapped[Room | None] = relationship(foreign_keys=[original_room_id])
+
+
+class PlacementChange(Base):
+    """Trajno pomeranje: od jedne nastavne nedelje do kraja semestra čas je u drugom danu, slotu ili učionici.
+
+    Čas može da ih ima više. U svakoj nedelji važi poslednje koje je počelo, a ako
+    nijedno nije, smeštaj iz konačne verzije.
+    """
+
+    __tablename__ = "placement_changes"
+    __table_args__ = (
+        UniqueConstraint("class_session_id", "week_start"),
+        CheckConstraint("EXTRACT(ISODOW FROM week_start) = 1", name="week_start_is_monday"),
+        CheckConstraint("day >= 0 AND day <= 6", name="day_in_week"),
+        CheckConstraint("start_slot >= 0", name="start_slot_non_negative"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_session_id: Mapped[int] = mapped_column(ForeignKey("class_sessions.id", ondelete="CASCADE"))
+    # Ponedeljak prve nastavne nedelje u kojoj pomeranje važi.
+    week_start: Mapped[datetime.date]
+    day: Mapped[int]
+    start_slot: Mapped[int]
+    room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id"))
+
+    class_session: Mapped[ClassSession] = relationship()
+    room: Mapped[Room] = relationship()
