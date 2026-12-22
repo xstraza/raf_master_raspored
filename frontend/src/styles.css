@@ -1197,3 +1197,43 @@ main:has(.day-view) {
   width: auto;
   margin-bottom: 0.75rem;
 }
+
+/* Nadoknada: termin koji nije na svom redovnom mestu. */
+.block.makeup,
+.bar.makeup {
+  outline: 2px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+.block em {
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* Traka otkazanih termina koji čekaju nadoknadu. Prevlače se u mrežu. */
+.tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  padding: 0.5rem;
+  border: 1px dashed var(--accent);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+
+.tray-item {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  cursor: grab;
+  user-select: none;
+}
+
+.tray-item.dragged {
+  opacity: 0.5;
+}

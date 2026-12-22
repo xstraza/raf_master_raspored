@@ -219,6 +219,8 @@ def test_api_returns_final_schedule_with_grid(session: Session, client, content)
     assert first == {
         "id": first["id"],
         "class_session_id": first["class_session_id"],
+        "change_id": None,
+        "original_date": None,
         "day": 0,
         "start_slot": 0,
         "duration_slots": 3,

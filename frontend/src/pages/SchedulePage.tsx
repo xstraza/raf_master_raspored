@@ -3,8 +3,9 @@ import { Link, useSearchParams } from "react-router";
 
 import { api, ApiError, type Event, type Placement, type Room, type Schedule } from "../api";
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
+import { formatDay } from "../dates";
 import { trackDrag } from "../drag";
-import { busySlots, conflictsOf, dropAt, type Target } from "../scheduleRules";
+import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
 import { Field, FormDialog } from "../components";
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
@@ -12,7 +13,7 @@ import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
-import { closedLabel, dayName, isClosed } from "../dayName";
+import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
 import { EventForm, EventList, eventTime, type EventDefaults } from "./Events";
 import { CancelDialog, PendingList } from "./Pending";
 import { SemesterBar } from "./SemesterBar";
@@ -143,7 +144,7 @@ function Block({
   const color = colorStyle(colorKey(placement));
   return (
     <article
-      className={`block ${placement.class_type} ${ghost ? "ghost" : color.className}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}`}
+      className={`block ${placement.class_type} ${ghost ? "ghost" : color.className}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}`}
       style={
         {
           ...(ghost ? {} : color.style),
@@ -159,8 +160,8 @@ function Block({
         <button
           type="button"
           className="block-cancel"
-          title={s.schedule.cancel.action}
-          aria-label={s.schedule.cancel.action}
+          title={placement.change_id !== null ? s.schedule.makeup.remove : s.schedule.cancel.action}
+          aria-label={placement.change_id !== null ? s.schedule.makeup.remove : s.schedule.cancel.action}
           // Dugme nije deo prevlačenja časa.
           onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onCancel(placement)}
@@ -169,6 +170,7 @@ function Block({
         </button>
       )}
       <strong>{placement.course.name}</strong>
+      {placement.original_date && <em>{s.schedule.makeup.label(formatDay(placement.original_date))}</em>}
       <span className="block-kind">
         {s.allocations.classTypes[placement.class_type]} · {time}
       </span>
@@ -236,6 +238,8 @@ function Grid({
   schedule,
   placements,
   rooms,
+  blockers = [],
+  tray = [],
   shown,
   events = [],
   onEventClick,
@@ -249,6 +253,10 @@ function Grid({
   placements: Placement[];
   /** Sve učionice, za izbor druge kad je dosadašnja zauzeta. */
   rooms: Room[];
+  /** Ono što zauzima učionice a nije čas: događaji. */
+  blockers?: Placement[];
+  /** Otkazani termini koji čekaju nadoknadu i tiču se ovog prikaza. Prevlače se u mrežu. */
+  tray?: Placement[];
   shown: Placement[];
   /** Događaji koji se prikazuju: u prikazu po učionici, oni u toj učionici. */
   events?: Event[];
@@ -275,14 +283,21 @@ function Grid({
     return null;
   }
 
-  function grab(event: ReactPointerEvent<HTMLElement>, placement: Placement) {
+  /** Ishod ispuštanja. Dan van semestra ne prima ni nadoknadu, a učionicu zauzimaju i događaji. */
+  function judge(placement: Placement, target: Target, busy: Map<number, Set<number>>): Drop {
+    if (isOutside(schedule, target.day)) return { kind: "invalid" };
+    return dropAt(placement, target, busy, [...placements, ...blockers], rooms, schedule.slots_per_day);
+  }
+
+  /** `fromTray` je otkazan termin iz trake: nema svoje mesto u mreži, pa se hvata za početak. */
+  function grab(event: ReactPointerEvent<HTMLElement>, placement: Placement, fromTray = false) {
     if (event.button !== 0 || !onMove) return;
-    const column = columns.current.get(placement.day);
+    const column = fromTray ? [...columns.current.values()][0] : columns.current.get(placement.day);
     if (!column) return;
     const slotHeight = column.getBoundingClientRect().height / schedule.slots_per_day;
     const offset = event.clientY - event.currentTarget.getBoundingClientRect().top;
     // Slot časa za koji je uhvaćen, da čas ne skoči pod pokazivač svojim početkom.
-    const grabbed = Math.max(0, Math.min(Math.floor(offset / slotHeight), placement.duration_slots - 1));
+    const grabbed = fromTray ? 0 : Math.max(0, Math.min(Math.floor(offset / slotHeight), placement.duration_slots - 1));
     const conflicts = conflictsOf(placement, placements);
     const shownIds = new Set(shown.map((item) => item.id));
     const hidden = conflicts.filter((other) => !shownIds.has(other.id));
@@ -299,9 +314,9 @@ function Grid({
       },
       drop() {
         setDrag(null);
-        const moved = target && (target.day !== placement.day || target.slot !== placement.start_slot);
+        const moved = fromTray || (target && (target.day !== placement.day || target.slot !== placement.start_slot));
         if (!target || !moved) return;
-        const drop = dropAt(placement, target, busy, placements, rooms, schedule.slots_per_day);
+        const drop = judge(placement, target, busy);
         if (drop.kind === "move") onMove?.(placement, target, null);
         if (drop.kind === "chooseRoom") onMove?.(placement, target, drop.rooms);
       },
@@ -309,6 +324,25 @@ function Grid({
   }
 
   return (
+    <>
+      {tray.length > 0 && onMove && (
+        <div className="tray">
+          <span>{s.schedule.makeup.tray}</span>
+          {tray.map((item) => (
+            <div
+              key={item.id}
+              className={`tray-item${drag?.placement.id === item.id ? " dragged" : ""}`}
+              onPointerDown={(event) => grab(event, item, true)}
+            >
+              {s.schedule.makeup.trayItem(
+                item.course.name,
+                s.allocations.classTypes[item.class_type],
+                formatDay(item.original_date!),
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     <div
       className={`schedule${drag ? " dragging" : ""}`}
       style={{ gridTemplateColumns: `3.5rem repeat(${schedule.days.length}, minmax(0, 1fr))` }}
@@ -367,13 +401,14 @@ function Grid({
             ))}
           {drag?.target?.day === day && (
             <div
-              className={`drop-preview ${dropAt(drag.placement, drag.target, drag.busy, placements, rooms, schedule.slots_per_day).kind}`}
+              className={`drop-preview ${judge(drag.placement, drag.target, drag.busy).kind}`}
               style={{ "--start": drag.target.slot, "--duration": drag.placement.duration_slots } as CSSProperties}
             />
           )}
         </div>
       ))}
     </div>
+    </>
   );
 }
 
@@ -408,8 +443,43 @@ export default function SchedulePage() {
   // Termin izabrane nedelje koji se otkazuje.
   const [cancelling, setCancelling] = useState<Placement | null>(null);
 
+  /**
+   * Pomera termin u izabranoj nedelji: redovan termin se otkazuje i nadoknađuje u jednom
+   * koraku, a otkazan termin ili postojeća nadoknada dobija novo mesto. Vraća poruku greške ili ništa.
+   */
+  async function moveInWeek(placement: Placement, target: Target, room: Placement["room"]): Promise<string | null> {
+    const date = schedule.data?.week?.days.find((candidate) => candidate.day === target.day)?.date;
+    if (!semester || !date) return s.schedule.moveError;
+    const makeup = { date, start_slot: target.slot, room_id: room.id };
+    try {
+      if (placement.change_id !== null) await api.setMakeup(placement.change_id, makeup);
+      else await api.cancelOccurrence(semester.id, placement.class_session_id, placement.date!, "", makeup);
+      schedule.reload();
+      return null;
+    } catch (error) {
+      return error instanceof ApiError && error.message ? error.message : s.schedule.moveError;
+    }
+  }
+
+  /** Poništavanje poslednjeg pomeranja postoji samo u tipskoj nedelji. */
+  function remember(placement: Placement) {
+    if (week === null) setLastMove(placement);
+  }
+
+  /** Uklanja nadoknadu. Termin se vraća među one koji čekaju. */
+  async function removeMakeup(placement: Placement) {
+    setMoveError(null);
+    try {
+      await api.removeMakeup(placement.change_id!);
+      schedule.reload();
+    } catch (error) {
+      setMoveError(error instanceof ApiError && error.message ? error.message : s.schedule.makeup.removeError);
+    }
+  }
+
   /** Pomera čas odmah, pa ga vraća ako server odbije. Vraća poruku greške, ili ništa ako je sačuvano. */
   async function move(placement: Placement, target: Target, room = placement.room): Promise<string | null> {
+    if (week !== null) return moveInWeek(placement, target, room);
     setMoved((previous) => ({
       ...previous,
       [placement.id]: { ...placement, day: target.day, start_slot: target.slot, room },
@@ -434,7 +504,7 @@ export default function SchedulePage() {
     }
     const error = await move(placement, target);
     if (error) setMoveError(error);
-    else setLastMove(placement);
+    else remember(placement);
   }
 
   /** Pomeranje iz mreže dana, gde se učionica bira samim ispuštanjem. */
@@ -446,7 +516,7 @@ export default function SchedulePage() {
       setMoveError(error);
       return;
     }
-    setLastMove(placement);
+    remember(placement);
     if (warning) setMoveWarning(s.schedule.day.movedWithWarning(placement.course.name, warning));
   };
 
@@ -456,7 +526,7 @@ export default function SchedulePage() {
     const error = await move(roomChoice.placement, roomChoice.target, { id: room.id, name: room.name });
     // Dijalog ostaje otvoren i prikazuje razlog.
     if (error) throw new ApiError(409, error, false);
-    setLastMove(roomChoice.placement);
+    remember(roomChoice.placement);
     setRoomChoice(null);
   }
 
@@ -509,6 +579,14 @@ export default function SchedulePage() {
 
   // Tipska nedelja pokrenutog semestra se ne menja, pa nema prevlačenja.
   const editable = semester.start_date === null;
+  // U izabranoj nedelji se pomera samo termin te nedelje.
+  const canMove = editable || week !== null;
+  const blockers = schedule.data.events.map(blocker);
+  /** Na redovnom terminu otkazuje, a na nadoknadi uklanja nadoknadu. U tipskoj nedelji ne postoji. */
+  const cancelOrRemove =
+    week === null
+      ? undefined
+      : (placement: Placement) => (placement.change_id !== null ? removeMakeup(placement) : setCancelling(placement));
   const semesterBar = <SemesterBar semester={semester} onChange={semesters.reload} onDatesChange={schedule.reload} />;
   const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
   /** Otvara drugi prikaz. Izabrana nedelja ostaje, a sve ostalo iz adrese se odbacuje. */
@@ -639,7 +717,9 @@ export default function SchedulePage() {
           )}
         </p>
         <p className="message">
-          {day === null ? s.schedule.week.hint : `${s.schedule.day.hint}${editable ? ` ${s.schedule.day.dragHint}` : ""}`}
+          {day === null
+            ? s.schedule.week.hint
+            : `${s.schedule.day.hint}${editable ? ` ${s.schedule.day.dragHint}` : week !== null ? ` ${s.schedule.makeup.dayDragHint}` : ""}`}
         </p>
         {moveBar}
         {day !== null && isClosed(schedule.data, day) && (
@@ -664,13 +744,14 @@ export default function SchedulePage() {
               slot={slot}
               filter={filter}
               onSelectSlot={(nextSlot) => open(day, nextSlot)}
-              onMove={editable ? moveInRoom : undefined}
+              blockers={blockers}
+              onMove={canMove ? moveInRoom : undefined}
               onEventClick={setEventForm}
               onDragChange={setDayDrag}
             />
             {slot !== null && (
               <HourPanel
-                onCancel={week === null ? undefined : setCancelling}
+                onCancel={cancelOrRemove}
                 schedule={schedule.data}
                 placements={placements}
                 rooms={rooms.data ?? []}
@@ -694,7 +775,7 @@ export default function SchedulePage() {
   // Učionica u kojoj je samo događaj nema časove, ali se i ona bira.
   const choices = mode === "ucionica" ? roomOptions([...placements, ...schedule.data.events]) : options(placements, mode);
   // U prikazu po učionici se ne pomera: tamo bi se pomeranje svodilo na promenu učionice.
-  const movable = editable && mode !== "ucionica";
+  const movable = canMove && mode !== "ucionica";
   const requested = Number(params.get("id"));
   const selectedId = choices.some((choice) => choice.id === requested) ? requested : (choices[0]?.id ?? 0);
   const shown = placements.filter((placement) =>
@@ -719,7 +800,7 @@ export default function SchedulePage() {
         {weekPicker}
       </div>
       <p className="count">{summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
-      {movable && <p className="message">{s.schedule.dragHint}</p>}
+      {movable && <p className="message">{week === null ? s.schedule.dragHint : s.schedule.makeup.dragHint}</p>}
       <Legend placements={placements} />
       {moveBar}
       <Grid
@@ -731,7 +812,11 @@ export default function SchedulePage() {
         selectedId={selectedId}
         events={mode === "ucionica" ? schedule.data.events.filter((event) => event.room.id === selectedId) : []}
         onEventClick={setEventForm}
-        onCancel={week === null ? undefined : setCancelling}
+        onCancel={cancelOrRemove}
+        blockers={blockers}
+        tray={schedule.data.pending
+          .map(waiting)
+          .filter((item) => subjects(item, mode).some((option) => option.id === selectedId))}
         onMove={movable ? moveAndRemember : undefined}
       />
       {eventsPanel(mode === "ucionica" ? { room_id: selectedId } : {})}

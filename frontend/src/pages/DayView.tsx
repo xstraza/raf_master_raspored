@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { Event, Placement, Room, Schedule } from "../api";
 import { colorKey, colorStyle } from "../colors";
 import { buildings, hour } from "../day";
-import { closedLabel, dayName, isClosed } from "../dayName";
+import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
 import { trackDrag } from "../drag";
 import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
 import { s } from "../strings";
@@ -134,7 +134,7 @@ function Bar({
   const groups = placement.student_groups.map((group) => group.name).join(", ");
   return (
     <article
-      className={`bar ${placement.class_type} ${color.className}${faded ? " faded" : ""}${onGrab ? " movable" : ""}${dragged ? " dragged" : ""}`}
+      className={`bar ${placement.class_type} ${color.className}${faded ? " faded" : ""}${onGrab ? " movable" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}`}
       style={{ ...color.style, gridColumn: `${placement.start_slot + 1} / span ${placement.duration_slots}` }}
       onPointerDown={onGrab && ((event) => onGrab(event, placement))}
     >
@@ -194,6 +194,7 @@ export function DayGrid({
   filter,
   onSelectSlot,
   onMove,
+  blockers = [],
   onEventClick,
   onDragChange,
 }: {
@@ -206,6 +207,8 @@ export function DayGrid({
   onSelectSlot: (slot: number | null) => void;
   /** Bez ovoga se časovi ne mogu prevlačiti. */
   onMove?: MoveInRoom;
+  /** Ono što zauzima učionice a nije čas: događaji. */
+  blockers?: Placement[];
   /** Bez ovoga se događaj ne može otvoriti. */
   onEventClick?: (event: Event) => void;
   /** Javlja kad čas počne i prestane da se drži, da bi kartice dana mogle da prime čas. */
@@ -223,8 +226,12 @@ export function DayGrid({
   const dayRef = useRef(day);
   dayRef.current = day;
 
-  const judge = (current: DayDrag, target: RoomTarget) =>
-    dropInRoom(current.placement, target, current.busy, placements, rooms, slotsPerDay);
+  const occupancy = [...placements, ...blockers];
+  /** Dan van semestra ne prima ni nadoknadu. */
+  const judge = (current: DayDrag, target: RoomTarget): RoomDrop =>
+    isOutside(schedule, target.day)
+      ? { kind: "invalid", reason: "outside" }
+      : dropInRoom(current.placement, target, current.busy, occupancy, rooms, slotsPerDay);
 
   /** Učionica i slot ispod pokazivača, ili ništa ako pokazivač nije nad nekim redom. */
   function targetAt(x: number, y: number, grabbed: number, duration: number): RoomTarget | null {
@@ -258,7 +265,8 @@ export function DayGrid({
       move(x, y) {
         if (!started) {
           started = true;
-          onDragChange?.({ open: openDays(placement, busy, placements, rooms, schedule.days, slotsPerDay) });
+          const days = schedule.days.filter((candidate) => !isOutside(schedule, candidate));
+          onDragChange?.({ open: openDays(placement, busy, occupancy, rooms, days, slotsPerDay) });
         }
         current = { ...current, target: targetAt(x, y, grabbed, placement.duration_slots) };
         setDrag(current);
@@ -377,7 +385,12 @@ function HourItem({ placement, onCancel }: { placement: Placement; onCancel?: (p
   return (
     <li>
       {onCancel && (
-        <button type="button" className="hour-cancel" title={s.schedule.cancel.action} onClick={() => onCancel(placement)}>
+        <button
+          type="button"
+          className="hour-cancel"
+          title={placement.change_id !== null ? s.schedule.makeup.remove : s.schedule.cancel.action}
+          onClick={() => onCancel(placement)}
+        >
           ×
         </button>
       )}

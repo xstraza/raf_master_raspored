@@ -26,6 +26,8 @@ export function placement(groups: PlacementGroup[], options: Options = {}): Plac
   return {
     id: nextId++,
     class_session_id: nextId++,
+    change_id: null,
+    original_date: null,
     day,
     start_slot: start,
     duration_slots: duration,

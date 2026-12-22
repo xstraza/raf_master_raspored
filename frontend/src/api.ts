@@ -88,8 +88,12 @@ export type Allocation = {
 export type PlacementGroup = Pick<StudentGroup, "id" | "name" | "study_program" | "study_year">;
 
 export type Placement = {
+  /** Nadoknada nema svoj smeštaj, pa nosi negativan id izmene termina. */
   id: number;
   class_session_id: number;
+  /** Za nadoknadu: izmena termina i datum otkazanog termina. Prazno za redovan termin. */
+  change_id: number | null;
+  original_date: string | null;
   /** 0 je ponedeljak. */
   day: number;
   /** 0 je prvi slot u danu. */
@@ -115,7 +119,10 @@ export type NonTeachingPeriod = { id: number; semester_id: number; from_date: st
 export type NonTeachingPeriodInput = Omit<NonTeachingPeriod, "id" | "semester_id">;
 
 /** Izmena termina: otkazan termin časa, sa prvobitnim datumom, slotom i učionicom. */
-export type OccurrenceChange = { id: number; reason: string | null; original: Placement };
+export type OccurrenceChange = { id: number; reason: string | null; original: Placement; makeup: Placement | null };
+
+/** Kada i gde se otkazan termin nadoknađuje. */
+export type Makeup = { date: string; start_slot: number; room_id: number };
 
 /** Događaj: jednokratno zauzeće učionice na određeni datum. Ne zauzima nastavnike ni grupe. */
 export type Event = {
@@ -178,7 +185,7 @@ export class ApiError extends Error {
   }
 }
 
-async function send<T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
+async function send<T>(method: "POST" | "PATCH" | "PUT" | "DELETE", path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
@@ -221,8 +228,23 @@ export const api = {
   createEvent: (semesterId: number, input: EventInput) => post<Event>(`/api/semesters/${semesterId}/events`, input),
   updateEvent: (id: number, input: EventInput) => patch<Event>(`/api/events/${id}`, input),
   deleteEvent: (id: number) => remove(`/api/events/${id}`),
-  cancelOccurrence: (semesterId: number, class_session_id: number, date: string, reason: string) =>
-    post<OccurrenceChange>(`/api/semesters/${semesterId}/occurrence-changes`, { class_session_id, date, reason }),
+  /** Uz nadoknadu je to pomeranje termina u jednom koraku. */
+  cancelOccurrence: (
+    semesterId: number,
+    class_session_id: number,
+    date: string,
+    reason: string,
+    makeup: Makeup | null = null,
+  ) =>
+    post<OccurrenceChange>(`/api/semesters/${semesterId}/occurrence-changes`, {
+      class_session_id,
+      date,
+      reason,
+      makeup,
+    }),
+  setMakeup: (changeId: number, makeup: Makeup) =>
+    send<OccurrenceChange>("PUT", `/api/occurrence-changes/${changeId}/makeup`, makeup),
+  removeMakeup: (changeId: number) => send<OccurrenceChange>("DELETE", `/api/occurrence-changes/${changeId}/makeup`),
   restoreOccurrence: (id: number) => remove(`/api/occurrence-changes/${id}`),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),

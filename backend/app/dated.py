@@ -51,6 +51,8 @@ class Occurrence:
     date: datetime.date
     start_slot: int
     room: Room
+    # Izmena termina čija je ovo nadoknada. Prazno za redovan termin.
+    makeup_of: OccurrenceChange | None = None
 
     @property
     def duration_slots(self) -> int:
@@ -89,14 +91,46 @@ class Calendar:
             return None
         return self.regular(placement, monday)
 
-    def week(self, monday: datetime.date) -> list[Occurrence]:
-        """Termini svih časova u jednoj nedelji, po datumu i početku."""
-        found = (self.in_week(placement, monday) for placement in self.placements)
-        return sorted(
-            (occurrence for occurrence in found if occurrence is not None),
-            key=lambda occurrence: (occurrence.date, occurrence.start_slot, occurrence.placement.id),
+    def placement_of(self, class_session_id: int) -> Placement | None:
+        return next((p for p in self.placements if p.class_session_id == class_session_id), None)
+
+    def makeup(self, change: OccurrenceChange) -> Occurrence | None:
+        """Nadoknada otkazanog termina, ili ništa ako još nije zakazana."""
+        placement = self.placement_of(change.class_session_id)
+        if change.new_date is None or placement is None:
+            return None
+        return Occurrence(
+            placement=placement,
+            date=change.new_date,
+            start_slot=change.new_start_slot,
+            room=change.new_room,
+            makeup_of=change,
         )
+
+    def week(self, monday: datetime.date) -> list[Occurrence]:
+        """Termini svih časova u jednoj nedelji, redovni i nadoknade, po datumu i početku."""
+        regular = (self.in_week(placement, monday) for placement in self.placements)
+        makeups = (self.makeup(change) for change in self.changes)
+        found = [occurrence for occurrence in regular if occurrence is not None]
+        found += [o for o in makeups if o is not None and week_start(o.date) == monday]
+        return sorted(found, key=lambda o: (o.date, o.start_slot, o.placement.id, o.makeup_of is not None))
 
     def on(self, day: datetime.date) -> list[Occurrence]:
         """Termini časova koji se održavaju određenog datuma."""
         return [occurrence for occurrence in self.week(week_start(day)) if occurrence.date == day]
+
+
+def shared_resource(a: Occurrence, b: Occurrence) -> str | None:
+    """Šta dva termina istog dana dele ako se preklapaju: učionicu, nastavnika ili grupu. Inače ništa."""
+    if a.date != b.date or not overlaps(a.start_slot, a.duration_slots, b.start_slot, b.duration_slots):
+        return None
+    if a.room.id == b.room.id:
+        return f"učionica {a.room.name}"
+    session, other = a.placement.class_session, b.placement.class_session
+    if session.teacher_id == other.teacher_id:
+        return f"nastavnik {session.teacher.first_name} {session.teacher.last_name}"
+    others = {group.id for group in other.student_groups}
+    for group in sorted(session.student_groups, key=lambda group: group.name):
+        if group.id in others:
+            return f"grupa {group.name}"
+    return None

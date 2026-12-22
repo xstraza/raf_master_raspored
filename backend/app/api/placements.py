@@ -37,8 +37,12 @@ PLACEMENT_DETAILS = (
 def placement_out(placement: Placement, occurrence: Occurrence | None = None) -> PlacementOut:
     """Smeštaj u tipskoj nedelji ili, uz termin, na određeni datum."""
     class_session = placement.class_session
+    makeup_of = None if occurrence is None else occurrence.makeup_of
     return PlacementOut(
-        id=placement.id,
+        # Nadoknada nema svoj smeštaj. Negativan id izmene termina je razlikuje od redovnog termina istog časa.
+        id=placement.id if makeup_of is None else -makeup_of.id,
+        change_id=None if makeup_of is None else makeup_of.id,
+        original_date=None if makeup_of is None else makeup_of.original_date,
         class_session_id=class_session.id,
         day=placement.day if occurrence is None else occurrence.date.weekday(),
         start_slot=placement.start_slot if occurrence is None else occurrence.start_slot,
