@@ -148,6 +148,17 @@ export const s = {
       started: (from: string, to: string) => `Semestar je pokrenut: nastava traje od ${from} do ${to}`,
       stop: "Poništi pokretanje",
     },
+    nonTeaching: {
+      title: (count: number) => `Neradni periodi (${count})`,
+      hint: "U neradnom periodu nema redovnih časova. Praznik je period od jednog dana.",
+      label: "Naziv",
+      fromDate: "Prvi dan",
+      toDate: "Poslednji dan",
+      add: "Novi neradni period",
+      edit: "Izmena neradnog perioda",
+      empty: "Semestar nema neradne periode.",
+      confirmDelete: (label: string) => `Obrisati neradni period „${label}”?`,
+    },
     seats: (capacity: number) => `${capacity} mesta`,
     weeks: {
       field: "Nedelja",
@@ -158,6 +169,7 @@ export const s = {
       typicalHint: "Raspored bez datuma, kakav se ponavlja svake nastavne nedelje.",
       label: (number: number, count: number, range: string) => `${number}. nastavna nedelja od ${count} · ${range}`,
       closed: "Van semestra",
+      noClasses: (reason: string) => `Ovog dana nema redovne nastave: ${reason}.`,
     },
     week: {
       hint: "Klik na ćeliju otvara taj dan i sat. Broj kaže koliko je učionica zgrade zauzeto, a traka čiji su časovi. Crven okvir: nema slobodne učionice; narandžast: slobodne su najviše dve. Uz filter broj kaže koliko časova mu odgovara.",

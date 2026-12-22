@@ -1,5 +1,6 @@
 """Modeli baze. Nazivi prate rečnik iz docs/specifikacija.md."""
 
+from app.models.dated import NonTeachingPeriod
 from app.models.master import Course, Room, StudyProgram, Teacher, TeacherTitle, User
 from app.models.schedule import (
     ChangeLog,
@@ -31,6 +32,7 @@ __all__ = [
     "FinalVersionLocked",
     "GenerationRun",
     "GenerationStatus",
+    "NonTeachingPeriod",
     "Placement",
     "Room",
     "ScheduleOrigin",

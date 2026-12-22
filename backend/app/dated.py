@@ -25,9 +25,22 @@ class Occurrence:
     room: Room
 
 
+def in_semester(semester: Semester, day: datetime.date) -> bool:
+    """Da li je datum između prvog i poslednjeg dana nastave pokrenutog semestra."""
+    return semester.started and semester.start_date <= day <= semester.end_date
+
+
+def non_teaching_label(semester: Semester, day: datetime.date) -> str | None:
+    """Naziv neradnog perioda u kom je datum, ili ništa."""
+    for period in semester.non_teaching_periods:
+        if period.from_date <= day <= period.to_date:
+            return period.label
+    return None
+
+
 def teaches_on(semester: Semester, day: datetime.date) -> bool:
     """Da li se tog datuma izvodi tipska nedelja."""
-    return semester.started and semester.start_date <= day <= semester.end_date
+    return in_semester(semester, day) and non_teaching_label(semester, day) is None
 
 
 def occurrence_in_week(semester: Semester, placement: Placement, monday: datetime.date) -> Occurrence | None:

@@ -1100,3 +1100,19 @@ main:has(.day-view) {
 .schedule-column.closed {
   background: repeating-linear-gradient(135deg, transparent 0 8px, var(--line) 8px 9px);
 }
+
+/* Neradni periodi ispod stanja semestra. */
+.non-teaching {
+  flex-basis: 100%;
+}
+
+.non-teaching summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.non-teaching table {
+  width: auto;
+  margin-bottom: 0.75rem;
+}

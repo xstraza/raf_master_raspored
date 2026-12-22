@@ -4,9 +4,21 @@ import { api, ApiError, type Semester } from "../api";
 import { Field, FormDialog } from "../components";
 import { formatDate } from "../dates";
 import { s } from "../strings";
+import { NonTeachingPeriods } from "./NonTeachingPeriods";
 
-/** Stanje semestra iznad rasporeda: pokretanje, opseg datuma i poništavanje pokretanja. */
-export function SemesterBar({ semester, onChange }: { semester: Semester; onChange: () => void }) {
+/**
+ * Stanje semestra iznad rasporeda: pokretanje, opseg datuma, neradni periodi i poništavanje pokretanja.
+ * `onChange` se zove kad se promeni semestar, a `onDatesChange` kad se promeni ono što važi po datumima.
+ */
+export function SemesterBar({
+  semester,
+  onChange,
+  onDatesChange,
+}: {
+  semester: Semester;
+  onChange: () => void;
+  onDatesChange: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -48,6 +60,7 @@ export function SemesterBar({ semester, onChange }: { semester: Semester; onChan
         </>
       )}
       {error && <p className="message error">{error}</p>}
+      {semester.start_date && <NonTeachingPeriods semester={semester} onChange={onDatesChange} />}
       {open && (
         <FormDialog title={s.schedule.semester.start} onSave={start} onClose={() => setOpen(false)}>
           <p className="wide">{s.schedule.semester.startHint}</p>
