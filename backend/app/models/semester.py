@@ -26,7 +26,15 @@ class Semester(Base):
     """Školska godina i zimski ili letnji deo, sa mrežom termina."""
 
     __tablename__ = "semesters"
-    __table_args__ = (UniqueConstraint("academic_year", "term"),)
+    __table_args__ = (
+        UniqueConstraint("academic_year", "term"),
+        # Semestar je pokrenut kad ima oba datuma. Jedan bez drugog ne postoji.
+        CheckConstraint(
+            "(start_date IS NULL AND end_date IS NULL)"
+            " OR (start_date IS NOT NULL AND end_date IS NOT NULL AND start_date <= end_date)",
+            name="start_before_end",
+        ),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     academic_year: Mapped[str] = mapped_column(String(9))  # na primer "2026/27"
@@ -40,6 +48,9 @@ class Semester(Base):
     )
     slots_per_day: Mapped[int] = mapped_column(default=12, server_default="12")
     slot_minutes: Mapped[int] = mapped_column(default=60, server_default="60")
+    # Prvi i poslednji dan nastave. Prazno dok semestar nije pokrenut.
+    start_date: Mapped[datetime.date | None]
+    end_date: Mapped[datetime.date | None]
 
     student_groups: Mapped[list["StudentGroup"]] = relationship(
         back_populates="semester", cascade="all, delete-orphan"
@@ -50,6 +61,11 @@ class Semester(Base):
     constraints: Mapped[list["Constraint"]] = relationship(
         back_populates="semester", cascade="all, delete-orphan"
     )
+
+    @property
+    def started(self) -> bool:
+        """Pokrenut semestar: konačna verzija važi po datumima i više se ne menja kao tipska nedelja."""
+        return self.start_date is not None
 
 
 class StudentGroup(Base):

@@ -3,6 +3,7 @@
 from app.models.master import Course, Room, StudyProgram, Teacher, TeacherTitle, User
 from app.models.schedule import (
     ChangeLog,
+    FinalVersionLocked,
     GenerationRun,
     GenerationStatus,
     Placement,
@@ -27,6 +28,7 @@ __all__ = [
     "ClassType",
     "Constraint",
     "Course",
+    "FinalVersionLocked",
     "GenerationRun",
     "GenerationStatus",
     "Placement",

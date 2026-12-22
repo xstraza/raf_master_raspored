@@ -2,11 +2,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.errors import Conflict, get_or_404
 from app.api.placements import PLACEMENT_DETAILS, placement_out
-from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut
+from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart
 from app.db import get_session
 from app.models import (
     Allocation,
+    ChangeLog,
     ClassSession,
     Course,
     Placement,
@@ -88,3 +90,49 @@ def get_schedule(semester_id: int, session: Session = Depends(get_session)):
         version=version,
         placements=[placement_out(p) for p in placements],
     )
+
+
+def final_version(session: Session, semester_id: int) -> ScheduleVersion | None:
+    return session.scalars(
+        select(ScheduleVersion).where(
+            ScheduleVersion.semester_id == semester_id, ScheduleVersion.status == ScheduleStatus.FINAL
+        )
+    ).first()
+
+
+@router.post("/semesters/{semester_id}/start", response_model=SemesterOut)
+def start_semester(semester_id: int, data: SemesterStart, session: Session = Depends(get_session)):
+    """Pokreće semestar: konačna verzija od sada važi po datumima, od prvog do poslednjeg dana nastave."""
+    semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
+    if semester.started:
+        raise Conflict("Semestar je već pokrenut.")
+    if data.start_date > data.end_date:
+        raise HTTPException(status_code=422, detail="Prvi dan nastave mora da bude pre poslednjeg.")
+    if final_version(session, semester_id) is None:
+        raise HTTPException(status_code=422, detail="Semestar nema konačnu verziju rasporeda.")
+
+    semester.start_date, semester.end_date = data.start_date, data.end_date
+    session.add(
+        ChangeLog(
+            entity="semester",
+            entity_id=semester.id,
+            action="start",
+            details={"start_date": data.start_date.isoformat(), "end_date": data.end_date.isoformat()},
+        )
+    )
+    session.commit()
+    return semester
+
+
+@router.delete("/semesters/{semester_id}/start", response_model=SemesterOut)
+def stop_semester(semester_id: int, session: Session = Depends(get_session)):
+    """Poništava pokretanje. Tipska nedelja se ponovo može menjati."""
+    semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
+    if not semester.started:
+        raise Conflict("Semestar nije pokrenut.")
+
+    before = {"start_date": semester.start_date.isoformat(), "end_date": semester.end_date.isoformat()}
+    semester.start_date, semester.end_date = None, None
+    session.add(ChangeLog(entity="semester", entity_id=semester.id, action="stop", details=before))
+    session.commit()
+    return semester

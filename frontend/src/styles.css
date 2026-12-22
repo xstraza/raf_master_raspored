@@ -517,6 +517,19 @@ legend {
   margin: 0;
 }
 
+/* Stanje semestra iznad rasporeda. */
+.semester-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.semester-bar .message {
+  margin: 0;
+}
+
 /* Zbirni prikaz: filter po programu i godini. */
 .filter-chips {
   display: flex;
