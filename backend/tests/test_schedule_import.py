@@ -221,6 +221,7 @@ def test_api_returns_final_schedule_with_grid(session: Session, client, content)
         "day": 0,
         "start_slot": 0,
         "duration_slots": 3,
+        "date": None,
         "class_type": "lecture",
         "course": first["course"],
         "teacher": {"id": first["teacher"]["id"], "first_name": "Petar", "last_name": "Petrović"},

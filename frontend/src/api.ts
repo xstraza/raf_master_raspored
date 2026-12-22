@@ -94,6 +94,8 @@ export type Placement = {
   /** 0 je prvi slot u danu. */
   start_slot: number;
   duration_slots: number;
+  /** Datum termina u izabranoj nedelji. Prazno u tipskoj nedelji. */
+  date: string | null;
   class_type: ClassType;
   course: CourseRef;
   teacher: TeacherRef;
@@ -101,7 +103,13 @@ export type Placement = {
   student_groups: PlacementGroup[];
 };
 
-/** Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje. */
+/** Radni dan izabrane nedelje. Dan pre prvog ili posle poslednjeg dana nastave nije u semestru. */
+export type WeekDay = { day: number; date: string; in_semester: boolean };
+
+/**
+ * Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje.
+ * Bez nedelje je to tipska nedelja, a uz nedelju termini koji se te nedelje održavaju.
+ */
 export type Schedule = {
   days: number[];
   /** Na primer "09:15:00". */
@@ -109,6 +117,8 @@ export type Schedule = {
   slots_per_day: number;
   slot_minutes: number;
   version: { id: number; name: string; status: "draft" | "final" } | null;
+  /** Izabrana nedelja: ponedeljak kojim počinje i datumi radnih dana. */
+  week: { start: string; days: WeekDay[] } | null;
   placements: Placement[];
 };
 
@@ -170,7 +180,9 @@ export const api = {
   stopSemester: (id: number) => send<Semester>("DELETE", `/api/semesters/${id}/start`),
   allocations: (semesterId: number, params: { teacher_id?: number | null; course_id?: number | null } = {}) =>
     get<Allocation[]>(`/api/semesters/${semesterId}/allocations`, params),
-  schedule: (semesterId: number) => get<Schedule>(`/api/semesters/${semesterId}/schedule`),
+  /** Bez nedelje vraća tipsku nedelju. Nedelja je ponedeljak, a traži se samo za pokrenut semestar. */
+  schedule: (semesterId: number, week: string | null = null) =>
+    get<Schedule>(`/api/semesters/${semesterId}/schedule`, { week }),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 

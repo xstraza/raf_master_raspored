@@ -129,6 +129,8 @@ export const s = {
     noSchedule: "Semestar nema konačnu verziju rasporeda. Prvo uvezite raspored.",
     summary: (version: string, semester: string, sessions: number) =>
       `${version} · ${semester} · Časova nedeljno: ${sessions}`,
+    weekSummary: (version: string, semester: string, sessions: number) =>
+      `${version} · ${semester} · Časova ove nedelje: ${sessions}`,
     dragHint: "Čas se pomera prevlačenjem. Dok se čas drži, sivo su prikazani časovi istog nastavnika ili istih grupa iz drugih rasporeda. Ako je učionica zauzeta, bira se druga. Izmena se odmah čuva u ovoj verziji.",
     undo: (course: string) => `Poništi poslednje pomeranje (${course})`,
     moveError: "Čas nije mogao da se pomeri.",
@@ -147,6 +149,16 @@ export const s = {
       stop: "Poništi pokretanje",
     },
     seats: (capacity: number) => `${capacity} mesta`,
+    weeks: {
+      field: "Nedelja",
+      previous: "Prethodna nedelja",
+      next: "Naredna nedelja",
+      current: "Tekuća",
+      typical: "Tipska nedelja",
+      typicalHint: "Raspored bez datuma, kakav se ponavlja svake nastavne nedelje.",
+      label: (number: number, count: number, range: string) => `${number}. nastavna nedelja od ${count} · ${range}`,
+      closed: "Van semestra",
+    },
     week: {
       hint: "Klik na ćeliju otvara taj dan i sat. Broj kaže koliko je učionica zgrade zauzeto, a traka čiji su časovi. Crven okvir: nema slobodne učionice; narandžast: slobodne su najviše dve. Uz filter broj kaže koliko časova mu odgovara.",
       programs: "Program",

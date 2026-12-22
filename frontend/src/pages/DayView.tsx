@@ -4,13 +4,14 @@ import { Link } from "react-router";
 import type { Placement, Room, Schedule } from "../api";
 import { colorKey, colorStyle } from "../colors";
 import { buildings, hour } from "../day";
+import { dayName, isClosed } from "../dayName";
 import { trackDrag } from "../drag";
 import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
+import { useScheduleLink } from "./WeekPicker";
 
-const link = (view: "grupa" | "nastavnik" | "ucionica", id: number) => `?po=${view}&id=${id}`;
 
 function roomDetails(room: Room): string {
   return [room.room_type, room.capacity && s.schedule.seats(room.capacity)].filter(Boolean).join(" · ");
@@ -83,6 +84,7 @@ export function DayTabs({
         const blocked = dragging !== null && !dragging.open.has(candidate);
         const classes = [
           day === candidate ? "primary" : "",
+          isClosed(schedule, candidate) ? "closed" : "",
           blocked ? "blocked" : "",
           pending === candidate ? "pending" : "",
         ].filter(Boolean);
@@ -98,7 +100,7 @@ export function DayTabs({
             onPointerEnter={() => enter(candidate)}
             onPointerLeave={clear}
           >
-            {s.schedule.days[candidate]}
+            {dayName(schedule, candidate)}
           </button>
         );
       })}
@@ -120,6 +122,7 @@ function Bar({
   dragged: boolean;
   onGrab?: (event: ReactPointerEvent<HTMLElement>, placement: Placement) => void;
 }) {
+  const link = useScheduleLink();
   const color = colorStyle(colorKey(placement));
   const groups = placement.student_groups.map((group) => group.name).join(", ");
   return (
@@ -198,6 +201,7 @@ export function DayGrid({
   /** Javlja kad čas počne i prestane da se drži, da bi kartice dana mogle da prime čas. */
   onDragChange?: (dragging: DragDays | null) => void;
 }) {
+  const link = useScheduleLink();
   const slotsPerDay = schedule.slots_per_day;
   const slots = Array.from({ length: slotsPerDay }, (_, index) => index);
   const today = placements.filter((placement) => placement.day === day);
@@ -339,6 +343,7 @@ export function DayGrid({
 }
 
 function HourItem({ placement }: { placement: Placement }) {
+  const link = useScheduleLink();
   const color = colorStyle(colorKey(placement));
   return (
     <li>
@@ -380,12 +385,13 @@ export function HourPanel({
   filter: Filter;
   onClose: () => void;
 }) {
+  const link = useScheduleLink();
   const { shown, others, free, teachers, groups } = hour(placements, rooms, day, slot, filter);
   return (
     <aside className="hour-panel" aria-label={s.schedule.day.panel}>
       <div className="hour-panel-head">
         <h2>
-          {s.schedule.days[day]} {hourRange(schedule, slot, slot + 1)}
+          {dayName(schedule, day)} {hourRange(schedule, slot, slot + 1)}
         </h2>
         <button type="button" onClick={onClose} aria-label={s.schedule.day.close}>
           ×

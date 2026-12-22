@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 
 import type { Placement, Room, Schedule } from "../api";
 import { hasYears, programColor, programsIn, YEARS } from "../colors";
+import { dayName, isClosed } from "../dayName";
 import { s } from "../strings";
 import { intensity, isFiltered, pressure, segments, totals, weekCells, type Cell, type Filter } from "../week";
 import { clock, slotMinute } from "../time";
@@ -110,11 +111,13 @@ export function WeekView({
 
       {cells.map((row, index) => (
         <div key={row[0]?.day ?? index} className="week-row">
-          <div className="week-day">{s.schedule.days[schedule.days[index]]}</div>
+          <div className={`week-day${isClosed(schedule, schedule.days[index]) ? " closed" : ""}`}>
+            {dayName(schedule, schedule.days[index])}
+          </div>
           {row.map((cell) => {
             const level = pressure(cell);
             const label = s.schedule.week.cellTitle(
-              s.schedule.days[cell.day],
+              dayName(schedule, cell.day),
               `${clock(start(cell.slot))}–${clock(start(cell.slot + 1))}`,
               cell.occupied,
               cell.total,

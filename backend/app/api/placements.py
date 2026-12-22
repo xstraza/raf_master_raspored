@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import Conflict, get_or_404
 from app.api.schemas import PlacementMove, PlacementOut
+from app.dated import Occurrence
 from app.db import get_session
 from app.models import (
     Allocation,
@@ -33,17 +34,19 @@ PLACEMENT_DETAILS = (
 )
 
 
-def placement_out(placement: Placement) -> PlacementOut:
+def placement_out(placement: Placement, occurrence: Occurrence | None = None) -> PlacementOut:
+    """Smeštaj u tipskoj nedelji ili, uz termin, na određeni datum."""
     class_session = placement.class_session
     return PlacementOut(
         id=placement.id,
-        day=placement.day,
-        start_slot=placement.start_slot,
+        day=placement.day if occurrence is None else occurrence.date.weekday(),
+        start_slot=placement.start_slot if occurrence is None else occurrence.start_slot,
         duration_slots=class_session.duration_slots,
+        date=None if occurrence is None else occurrence.date,
         class_type=class_session.allocation.class_type,
         course=class_session.allocation.course,
         teacher=class_session.teacher,
-        room=placement.room,
+        room=placement.room if occurrence is None else occurrence.room,
         student_groups=sorted(class_session.student_groups, key=lambda group: group.name),
     )
 
