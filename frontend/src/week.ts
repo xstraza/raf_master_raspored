@@ -1,4 +1,4 @@
-import type { Placement, Room } from "./api";
+import type { Event, Placement, Room } from "./api";
 import { compareProgram, owners } from "./colors";
 
 /** Filter zbirnog prikaza. Prazan spisak znači bez ograničenja. */
@@ -50,11 +50,16 @@ export function runsAt(placement: Placement, day: number, slot: number): boolean
   return placement.day === day && placement.start_slot <= slot && slot < placement.start_slot + placement.duration_slots;
 }
 
+/** Da li događaj traje u datom satu datog dana. */
+export function eventRunsAt(event: Event, day: number, slot: number): boolean {
+  return event.day === day && event.start_slot <= slot && slot < event.start_slot + event.duration_slots;
+}
+
 /** Jedan sat jednog dana u nedeljnom pregledu. */
 export type Cell = {
   day: number;
   slot: number;
-  /** Zauzete učionice zgrade, po svim časovima, bez obzira na filter. */
+  /** Zauzete učionice zgrade, po svim časovima i događajima, bez obzira na filter. */
   occupied: number;
   /** Učionice zgrade. */
   total: number;
@@ -68,12 +73,17 @@ export function weekCells(
   slotsPerDay: number,
   rooms: Room[],
   filter: Filter,
+  events: Event[] = [],
 ): Cell[][] {
   const building = new Set(buildingRooms(rooms).map((room) => room.id));
   return days.map((day) =>
     Array.from({ length: slotsPerDay }, (_, slot) => {
       const running = placements.filter((placement) => runsAt(placement, day, slot));
-      const occupied = new Set(running.map((placement) => placement.room.id).filter((id) => building.has(id)));
+      const taken = [
+        ...running.map((placement) => placement.room.id),
+        ...events.filter((event) => eventRunsAt(event, day, slot)).map((event) => event.room.id),
+      ];
+      const occupied = new Set(taken.filter((id) => building.has(id)));
       return {
         day,
         slot,

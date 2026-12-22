@@ -113,6 +113,19 @@ export type WeekDay = { day: number; date: string; in_semester: boolean; non_tea
 export type NonTeachingPeriod = { id: number; semester_id: number; from_date: string; to_date: string; label: string };
 export type NonTeachingPeriodInput = Omit<NonTeachingPeriod, "id" | "semester_id">;
 
+/** Događaj: jednokratno zauzeće učionice na određeni datum. Ne zauzima nastavnike ni grupe. */
+export type Event = {
+  id: number;
+  title: string;
+  date: string;
+  /** Dan u nedelji, 0 je ponedeljak. */
+  day: number;
+  start_slot: number;
+  duration_slots: number;
+  room: { id: number; name: string };
+};
+export type EventInput = Pick<Event, "title" | "date" | "start_slot" | "duration_slots"> & { room_id: number };
+
 /**
  * Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje.
  * Bez nedelje je to tipska nedelja, a uz nedelju termini koji se te nedelje održavaju.
@@ -127,6 +140,8 @@ export type Schedule = {
   /** Izabrana nedelja: ponedeljak kojim počinje i datumi radnih dana. */
   week: { start: string; days: WeekDay[] } | null;
   placements: Placement[];
+  /** Događaji izabrane nedelje. U tipskoj nedelji ih nema. */
+  events: Event[];
 };
 
 export type Health = { status: string; database: string };
@@ -197,6 +212,9 @@ export const api = {
   updateNonTeachingPeriod: (id: number, input: NonTeachingPeriodInput) =>
     patch<NonTeachingPeriod>(`/api/non-teaching-periods/${id}`, input),
   deleteNonTeachingPeriod: (id: number) => remove(`/api/non-teaching-periods/${id}`),
+  createEvent: (semesterId: number, input: EventInput) => post<Event>(`/api/semesters/${semesterId}/events`, input),
+  updateEvent: (id: number, input: EventInput) => patch<Event>(`/api/events/${id}`, input),
+  deleteEvent: (id: number) => remove(`/api/events/${id}`),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 

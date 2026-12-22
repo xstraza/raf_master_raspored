@@ -1,0 +1,89 @@
+"""Zauzetost po datumima: ko je i šta je zauzeto određenog dana u pokrenutom semestru."""
+
+import datetime
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
+
+from app.api.placements import PLACEMENT_DETAILS
+from app.dated import format_date, occurrences_on, overlaps
+from app.models import Event, Placement, ScheduleStatus, ScheduleVersion, Semester
+
+
+def final_version(session: Session, semester_id: int) -> ScheduleVersion | None:
+    return session.scalars(
+        select(ScheduleVersion).where(
+            ScheduleVersion.semester_id == semester_id, ScheduleVersion.status == ScheduleStatus.FINAL
+        )
+    ).first()
+
+
+def final_placements(session: Session, semester_id: int) -> list[Placement]:
+    """Smeštaji konačne verzije sa svim što raspored prikazuje, ili ništa ako je nema."""
+    return list(
+        session.scalars(
+            select(Placement)
+            .join(Placement.schedule_version)
+            .where(ScheduleVersion.semester_id == semester_id, ScheduleVersion.status == ScheduleStatus.FINAL)
+            .options(*PLACEMENT_DETAILS)
+            .order_by(Placement.day, Placement.start_slot, Placement.id)
+        )
+    )
+
+
+def events_between(
+    session: Session, semester_id: int, first: datetime.date, last: datetime.date
+) -> list[Event]:
+    return list(
+        session.scalars(
+            select(Event)
+            .where(Event.semester_id == semester_id, Event.date >= first, Event.date <= last)
+            .options(selectinload(Event.room))
+            .order_by(Event.date, Event.start_slot, Event.id)
+        )
+    )
+
+
+def room_taken_by(
+    session: Session,
+    semester: Semester,
+    room_id: int,
+    day: datetime.date,
+    start_slot: int,
+    duration_slots: int,
+    ignore_event_id: int | None = None,
+) -> str | None:
+    """Šta tog datuma zauzima učionicu u bar jednom od slotova, za poruku, ili ništa ako je slobodna."""
+    for occurrence in occurrences_on(semester, final_placements(session, semester.id), day):
+        duration = occurrence.placement.class_session.duration_slots
+        if occurrence.room.id == room_id and overlaps(start_slot, duration_slots, occurrence.start_slot, duration):
+            return f"časom „{occurrence.placement.class_session.allocation.course.name}”"
+    for event in events_between(session, semester.id, day, day):
+        taken = event.room_id == room_id and overlaps(start_slot, duration_slots, event.start_slot, event.duration_slots)
+        if taken and event.id != ignore_event_id:
+            return f"događajem „{event.title}”"
+    return None
+
+
+def class_meets_event(session: Session, semester: Semester, days: list[datetime.date]) -> str | None:
+    """Prvi čas koji se nekog od datih datuma održava u učionici i slotu nekog događaja, za poruku.
+
+    Služi kad izmena vraća redovne časove na datume na kojima ih nije bilo.
+    """
+    if not days:
+        return None
+    placements = final_placements(session, semester.id)
+    events = events_between(session, semester.id, min(days), max(days))
+    for day in sorted(days):
+        occurrences = occurrences_on(semester, placements, day)
+        for event in (event for event in events if event.date == day):
+            for occurrence in occurrences:
+                duration = occurrence.placement.class_session.duration_slots
+                same_room = occurrence.room.id == event.room_id
+                if same_room and overlaps(event.start_slot, event.duration_slots, occurrence.start_slot, duration):
+                    course = occurrence.placement.class_session.allocation.course.name
+                    return (
+                        f"{format_date(day)} bi čas „{course}” i događaj „{event.title}” "
+                        f"bili u učionici {event.room.name} u isto vreme"
+                    )
+    return None

@@ -60,3 +60,18 @@ def week_occurrences(
         (occurrence for occurrence in found if occurrence is not None),
         key=lambda occurrence: (occurrence.date, occurrence.start_slot, occurrence.placement.id),
     )
+
+
+def occurrences_on(semester: Semester, placements: list[Placement], day: datetime.date) -> list[Occurrence]:
+    """Termini časova koji se održavaju određenog datuma."""
+    return [occurrence for occurrence in week_occurrences(semester, placements, week_start(day)) if occurrence.date == day]
+
+
+def overlaps(start: int, duration: int, other_start: int, other_duration: int) -> bool:
+    """Da li dva termina istog dana dele bar jedan slot."""
+    return start < other_start + other_duration and other_start < start + duration
+
+
+def format_date(day: datetime.date) -> str:
+    """Datum kako se piše u porukama: 5. 10. 2026."""
+    return f"{day.day}. {day.month}. {day.year}."

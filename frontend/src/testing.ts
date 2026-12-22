@@ -1,5 +1,5 @@
 /** Pravljenje časova i grupa za testove. */
-import type { Placement, PlacementGroup } from "./api";
+import type { Event, Placement, PlacementGroup } from "./api";
 
 let nextId = 1;
 
@@ -39,5 +39,19 @@ export function placement(groups: PlacementGroup[], options: Options = {}): Plac
     teacher: { id: 1, first_name: "Ime", last_name: "Prezime" },
     room: { id: roomId, name: `Raf ${roomId}` },
     student_groups: groups,
+  };
+}
+
+/** Događaj u ponedeljak 12. 10. 2026, ako se ne zada drugačije. */
+export function event(options: { day?: number; start?: number; duration?: number; roomId?: number } = {}): Event {
+  const { day = 0, start = 0, duration = 2, roomId = 1 } = options;
+  return {
+    id: nextId++,
+    title: "Gostujuće predavanje",
+    date: `2026-10-${12 + day}`,
+    day,
+    start_slot: start,
+    duration_slots: duration,
+    room: { id: roomId, name: `Raf ${roomId}` },
   };
 }

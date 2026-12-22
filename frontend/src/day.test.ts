@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Room } from "./api";
 import { buildings, hour } from "./day";
-import { group, placement } from "./testing";
+import { event, group, placement } from "./testing";
 import { NO_FILTER } from "./week";
 
 let nextRoom = 100;
@@ -65,5 +65,20 @@ describe("hour", () => {
 
   it("ignores other days", () => {
     expect(hour([rn, si], rooms, 1, 1, NO_FILTER).shown).toEqual([]);
+  });
+
+  it("lists events of the hour and takes their rooms out of the free ones", () => {
+    const guest = event({ start: 1, duration: 2, roomId: raf2.id });
+    const result = hour([rn, si], rooms, 0, 1, NO_FILTER, [guest, event({ start: 5, roomId: online.id })]);
+    expect(result.events).toEqual([guest]);
+    expect(result.free).toEqual([online]);
+    expect(result.shown).toEqual([si, rn]);
+  });
+
+  it("keeps events when a filter hides the classes", () => {
+    const guest = event({ start: 1, roomId: raf2.id });
+    const result = hour([rn, si], rooms, 0, 1, { programs: ["SI"], years: [] }, [guest]);
+    expect(result.events).toEqual([guest]);
+    expect(result.free).toEqual([online]);
   });
 });

@@ -1,7 +1,7 @@
 import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
-import { api, ApiError, type Placement, type Room, type Schedule } from "../api";
+import { api, ApiError, type Event, type Placement, type Room, type Schedule } from "../api";
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
 import { trackDrag } from "../drag";
 import { busySlots, conflictsOf, dropAt, type Target } from "../scheduleRules";
@@ -13,6 +13,7 @@ import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
 import { closedLabel, dayName, isClosed } from "../dayName";
+import { EventForm, EventList, eventTime, type EventDefaults } from "./Events";
 import { SemesterBar } from "./SemesterBar";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
@@ -44,6 +45,14 @@ function options(placements: Placement[], mode: Mode): Option[] {
   for (const placement of placements) {
     for (const option of subjects(placement, mode)) found.set(option.id, option.label);
   }
+  return [...found]
+    .map(([id, label]) => ({ id, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, "sr-Latn", { numeric: true }));
+}
+
+/** Učionice za padajuću listu, iz časova i događaja. */
+function roomOptions(used: Pick<Placement, "room">[]): Option[] {
+  const found = new Map(used.map(({ room }) => [room.id, room.name]));
   return [...found]
     .map(([id, label]) => ({ id, label }))
     .sort((a, b) => a.label.localeCompare(b.label, "sr-Latn", { numeric: true }));
@@ -211,6 +220,8 @@ function Grid({
   placements,
   rooms,
   shown,
+  events = [],
+  onEventClick,
   mode,
   selectedId,
   onMove,
@@ -221,6 +232,9 @@ function Grid({
   /** Sve učionice, za izbor druge kad je dosadašnja zauzeta. */
   rooms: Room[];
   shown: Placement[];
+  /** Događaji koji se prikazuju: u prikazu po učionici, oni u toj učionici. */
+  events?: Event[];
+  onEventClick?: (event: Event) => void;
   mode: Mode;
   selectedId: number;
   /** Bez ovoga se časovi ne mogu prevlačiti. Učionice su ponuđene kad dosadašnja nije slobodna. */
@@ -314,6 +328,23 @@ function Grid({
               onGrab={onMove && grab}
             />
           ))}
+          {events
+            .filter((event) => event.day === day)
+            .map((event) => (
+              <button
+                key={`event-${event.id}`}
+                type="button"
+                className="block event"
+                style={{ "--start": event.start_slot, "--duration": event.duration_slots, left: 0, width: "100%" } as CSSProperties}
+                disabled={!onEventClick}
+                onClick={() => onEventClick?.(event)}
+              >
+                <strong>{event.title}</strong>
+                <span className="block-kind">
+                  {s.schedule.events.event} · {eventTime(schedule, event)}
+                </span>
+              </button>
+            ))}
           {drag?.target?.day === day && (
             <div
               className={`drop-preview ${dropAt(drag.placement, drag.target, drag.busy, placements, rooms, schedule.slots_per_day).kind}`}
@@ -352,6 +383,8 @@ export default function SchedulePage() {
   // Ispuštanje koje čeka izbor učionice.
   const [roomChoice, setRoomChoice] = useState<{ placement: Placement; target: Target; rooms: Room[] } | null>(null);
   const [chosenRoom, setChosenRoom] = useState(0);
+  // Događaj koji se menja, ili unos novog.
+  const [eventForm, setEventForm] = useState<Event | "new" | null>(null);
 
   /** Pomera čas odmah, pa ga vraća ako server odbije. Vraća poruku greške, ili ništa ako je sačuvano. */
   async function move(placement: Placement, target: Target, room = placement.room): Promise<string | null> {
@@ -479,6 +512,36 @@ export default function SchedulePage() {
     </Field>
   );
   const summary = week === null ? s.schedule.summary : s.schedule.weekSummary;
+  /** Spisak događaja nedelje i forma. `defaults` je ono što je u prikazu trenutno otvoreno. */
+  const eventsPanel = (defaults: Partial<EventDefaults>) => {
+    const data = schedule.data!;
+    if (data.week === null) return null;
+    const firstDay = data.week.days.find((candidate) => candidate.in_semester) ?? data.week.days[0];
+    return (
+      <>
+        <EventList
+          schedule={data}
+          onAdd={() => setEventForm("new")}
+          onEdit={setEventForm}
+          onChange={schedule.reload}
+        />
+        {eventForm && (
+          <EventForm
+            semester={semester}
+            schedule={data}
+            rooms={rooms.data ?? []}
+            event={eventForm === "new" ? null : eventForm}
+            defaults={{ date: firstDay?.date ?? data.week.start, start_slot: 0, room_id: null, ...defaults }}
+            onClose={() => setEventForm(null)}
+            onSaved={() => {
+              setEventForm(null);
+              schedule.reload();
+            }}
+          />
+        )}
+      </>
+    );
+  };
   // Pomeranja važe za tipsku nedelju. Termini izabrane nedelje stižu sa servera sa datumima.
   const placements =
     week === null ? schedule.data.placements.map((placement) => moved[placement.id] ?? placement) : schedule.data.placements;
@@ -567,6 +630,7 @@ export default function SchedulePage() {
               filter={filter}
               onSelectSlot={(nextSlot) => open(day, nextSlot)}
               onMove={editable ? moveInRoom : undefined}
+              onEventClick={setEventForm}
               onDragChange={setDayDrag}
             />
             {slot !== null && (
@@ -582,12 +646,17 @@ export default function SchedulePage() {
             )}
           </div>
         )}
+        {eventsPanel({
+          ...(day !== null && { date: schedule.data.week?.days.find((candidate) => candidate.day === day)?.date }),
+          ...(slot !== null && { start_slot: slot }),
+        })}
       </>
     );
   }
 
   const mode: Mode = view;
-  const choices = options(placements, mode);
+  // Učionica u kojoj je samo događaj nema časove, ali se i ona bira.
+  const choices = mode === "ucionica" ? roomOptions([...placements, ...schedule.data.events]) : options(placements, mode);
   // U prikazu po učionici se ne pomera: tamo bi se pomeranje svodilo na promenu učionice.
   const movable = editable && mode !== "ucionica";
   const requested = Number(params.get("id"));
@@ -624,8 +693,11 @@ export default function SchedulePage() {
         shown={shown}
         mode={mode}
         selectedId={selectedId}
+        events={mode === "ucionica" ? schedule.data.events.filter((event) => event.room.id === selectedId) : []}
+        onEventClick={setEventForm}
         onMove={movable ? moveAndRemember : undefined}
       />
+      {eventsPanel(mode === "ucionica" ? { room_id: selectedId } : {})}
       {roomChoice && (
         <FormDialog title={s.schedule.chooseRoom} onSave={moveToChosenRoom} onClose={() => setRoomChoice(null)}>
           <p className="wide">{s.schedule.roomTaken(roomChoice.placement.course.name, roomChoice.placement.room.name)}</p>
