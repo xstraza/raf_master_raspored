@@ -194,6 +194,8 @@ Tipska nedelja ostaje izvor istine. Smeštaji i ugovor generatora se ne menjaju.
 - U rasporedu učionice i u zbirnom prikazu dana se nov događaj i crta: pritisak na prazan slot i povlačenje, u oba smera. U zbirnom prikazu dana se crta u redu učionice. Nacrtano staje na ivici prvog časa, nadoknade ili događaja, a na zauzetom slotu crtanje ne počinje. Klik bez povlačenja je jedan slot. Puštanje otvara oblačić sa poljem za naziv.
 - Postoji najviše jedan nesačuvan događaj. Crta se i na neradnim danima, a na danima van semestra i u tipskoj nedelji ne.
 - Posle čuvanja raspored prelazi u nedelju, dan i učionicu događaja.
+- Događaj se pomera prevlačenjem: u rasporedu učionice u drugi dan i sat iste učionice, a u zbirnom prikazu dana u drugi sat i učionicu, i u drugi dan zadržavanjem nad karticom dana. Trajanje ostaje isto. Zauzet termin ga ne prima.
+- Pomeranje prevlačenjem se čuva pri puštanju, bez pitanja, i može da se poništi dok se ne napravi sledeća izmena događaja. Događaj čiji je oblačić otvoren se prevlačenjem pomera samo u poljima oblačića.
 
 **Izmene termina**
 
