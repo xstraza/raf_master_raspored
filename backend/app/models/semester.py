@@ -61,6 +61,9 @@ class Semester(Base):
     constraints: Mapped[list["Constraint"]] = relationship(
         back_populates="semester", cascade="all, delete-orphan"
     )
+    non_teaching_periods: Mapped[list["NonTeachingPeriod"]] = relationship(  # noqa: F821
+        back_populates="semester", cascade="all, delete-orphan", order_by="NonTeachingPeriod.from_date"
+    )
 
     @property
     def started(self) -> bool:

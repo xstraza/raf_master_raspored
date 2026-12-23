@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Schedule } from "./api";
-import { dayName, isClosed } from "./dayName";
+import { closedLabel, dayName, isClosed } from "./dayName";
 
 const typical: Schedule = {
   days: [0, 1, 2, 3, 4],
@@ -17,7 +17,12 @@ const firstWeek: Schedule = {
   ...typical,
   week: {
     start: "2026-10-05",
-    days: [0, 1, 2, 3, 4].map((day) => ({ day, date: `2026-10-0${5 + day}`, in_semester: day >= 2 })),
+    days: [0, 1, 2, 3, 4].map((day) => ({
+      day,
+      date: `2026-10-0${5 + day}`,
+      in_semester: day >= 2,
+      non_teaching: day === 4 ? "Dan fakulteta" : null,
+    })),
   },
 };
 
@@ -37,7 +42,19 @@ describe("isClosed", () => {
     expect(isClosed(typical, 0)).toBe(false);
   });
 
-  it("zatvoren je dan pre prvog dana nastave", () => {
-    expect([0, 1, 2, 3, 4].map((day) => isClosed(firstWeek, day))).toEqual([true, true, false, false, false]);
+  it("zatvoren je dan pre prvog dana nastave i dan u neradnom periodu", () => {
+    expect([0, 1, 2, 3, 4].map((day) => isClosed(firstWeek, day))).toEqual([true, true, false, false, true]);
+  });
+});
+
+describe("closedLabel", () => {
+  it("kaže zašto nema nastave", () => {
+    expect(closedLabel(firstWeek, 0)).toBe("Van semestra");
+    expect(closedLabel(firstWeek, 4)).toBe("Dan fakulteta");
+  });
+
+  it("prazan je za dan sa nastavom i u tipskoj nedelji", () => {
+    expect(closedLabel(firstWeek, 2)).toBeNull();
+    expect(closedLabel(typical, 0)).toBeNull();
   });
 });

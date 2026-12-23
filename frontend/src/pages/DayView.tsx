@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { Placement, Room, Schedule } from "../api";
 import { colorKey, colorStyle } from "../colors";
 import { buildings, hour } from "../day";
-import { dayName, isClosed } from "../dayName";
+import { closedLabel, dayName, isClosed } from "../dayName";
 import { trackDrag } from "../drag";
 import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
 import { s } from "../strings";
@@ -95,7 +95,13 @@ export function DayTabs({
             role="tab"
             aria-selected={day === candidate}
             className={classes.join(" ") || undefined}
-            title={blocked ? s.schedule.day.dayBlocked : dragging ? s.schedule.day.dayOpen : undefined}
+            title={
+              blocked
+                ? s.schedule.day.dayBlocked
+                : dragging
+                  ? s.schedule.day.dayOpen
+                  : (closedLabel(schedule, candidate) ?? undefined)
+            }
             onClick={() => onSelect(candidate)}
             onPointerEnter={() => enter(candidate)}
             onPointerLeave={clear}

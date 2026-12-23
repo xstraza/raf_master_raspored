@@ -151,6 +151,8 @@ class WeekDayOut(ApiModel):
     date: datetime.date
     # Dan pre prvog ili posle poslednjeg dana nastave nije u semestru.
     in_semester: bool
+    # Naziv neradnog perioda u kom je dan, ili prazno. Tog dana nema redovnih časova.
+    non_teaching: str | None
 
 
 class WeekOut(ApiModel):
@@ -293,3 +295,23 @@ class StudentGroupUpdate(BaseModel):
     study_program_id: int | None = None
     study_year: StudyYear | None = None
     size: Positive | None = None
+
+
+class NonTeachingPeriodOut(ApiModel):
+    id: int
+    semester_id: int
+    from_date: datetime.date
+    to_date: datetime.date
+    label: str
+
+
+class NonTeachingPeriodCreate(BaseModel):
+    from_date: datetime.date
+    to_date: datetime.date
+    label: text(255)
+
+
+class NonTeachingPeriodUpdate(BaseModel):
+    from_date: datetime.date = None
+    to_date: datetime.date = None
+    label: text(255) = None

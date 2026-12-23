@@ -103,8 +103,15 @@ export type Placement = {
   student_groups: PlacementGroup[];
 };
 
-/** Radni dan izabrane nedelje. Dan pre prvog ili posle poslednjeg dana nastave nije u semestru. */
-export type WeekDay = { day: number; date: string; in_semester: boolean };
+/**
+ * Radni dan izabrane nedelje. Dan pre prvog ili posle poslednjeg dana nastave nije u semestru.
+ * `non_teaching` je naziv neradnog perioda u kom je dan, i tada nema redovnih časova.
+ */
+export type WeekDay = { day: number; date: string; in_semester: boolean; non_teaching: string | null };
+
+/** Neradni period semestra: opseg datuma u kom se tipska nedelja ne izvodi. */
+export type NonTeachingPeriod = { id: number; semester_id: number; from_date: string; to_date: string; label: string };
+export type NonTeachingPeriodInput = Omit<NonTeachingPeriod, "id" | "semester_id">;
 
 /**
  * Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje.
@@ -183,6 +190,13 @@ export const api = {
   /** Bez nedelje vraća tipsku nedelju. Nedelja je ponedeljak, a traži se samo za pokrenut semestar. */
   schedule: (semesterId: number, week: string | null = null) =>
     get<Schedule>(`/api/semesters/${semesterId}/schedule`, { week }),
+  nonTeachingPeriods: (semesterId: number) =>
+    get<NonTeachingPeriod[]>(`/api/semesters/${semesterId}/non-teaching-periods`),
+  createNonTeachingPeriod: (semesterId: number, input: NonTeachingPeriodInput) =>
+    post<NonTeachingPeriod>(`/api/semesters/${semesterId}/non-teaching-periods`, input),
+  updateNonTeachingPeriod: (id: number, input: NonTeachingPeriodInput) =>
+    patch<NonTeachingPeriod>(`/api/non-teaching-periods/${id}`, input),
+  deleteNonTeachingPeriod: (id: number) => remove(`/api/non-teaching-periods/${id}`),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 

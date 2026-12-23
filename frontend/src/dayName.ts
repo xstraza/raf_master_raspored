@@ -13,7 +13,15 @@ export function dayName(schedule: Schedule, day: number): string {
   return dated ? `${s.schedule.days[day]} ${formatDay(dated.date)}` : s.schedule.days[day];
 }
 
-/** Dan izabrane nedelje u kom nema nastave, jer je pre prvog ili posle poslednjeg dana semestra. */
+/** Zašto u danu izabrane nedelje nema nastave: naziv neradnog perioda, ili to što je dan van semestra. Inače ništa. */
+export function closedLabel(schedule: Schedule, day: number): string | null {
+  const dated = weekDay(schedule, day);
+  if (!dated) return null;
+  if (!dated.in_semester) return s.schedule.weeks.closed;
+  return dated.non_teaching;
+}
+
+/** Dan izabrane nedelje u kom nema redovne nastave. */
 export function isClosed(schedule: Schedule, day: number): boolean {
-  return weekDay(schedule, day)?.in_semester === false;
+  return closedLabel(schedule, day) !== null;
 }

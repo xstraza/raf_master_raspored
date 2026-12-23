@@ -12,7 +12,7 @@ import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
-import { dayName, isClosed } from "../dayName";
+import { closedLabel, dayName, isClosed } from "../dayName";
 import { SemesterBar } from "./SemesterBar";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
@@ -284,7 +284,7 @@ function Grid({
       {schedule.days.map((day) => (
         <div key={day} className={`schedule-day${isClosed(schedule, day) ? " closed" : ""}`}>
           {dayName(schedule, day)}
-          {isClosed(schedule, day) && <small>{s.schedule.weeks.closed}</small>}
+          {isClosed(schedule, day) && <small>{closedLabel(schedule, day)}</small>}
         </div>
       ))}
       <div className="schedule-times">
@@ -454,7 +454,7 @@ export default function SchedulePage() {
 
   // Tipska nedelja pokrenutog semestra se ne menja, pa nema prevlačenja.
   const editable = semester.start_date === null;
-  const semesterBar = <SemesterBar semester={semester} onChange={semesters.reload} />;
+  const semesterBar = <SemesterBar semester={semester} onChange={semesters.reload} onDatesChange={schedule.reload} />;
   const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
   /** Otvara drugi prikaz. Izabrana nedelja ostaje, a sve ostalo iz adrese se odbacuje. */
   const show = (values: Record<string, string>) => {
@@ -544,6 +544,9 @@ export default function SchedulePage() {
           {day === null ? s.schedule.week.hint : `${s.schedule.day.hint}${editable ? ` ${s.schedule.day.dragHint}` : ""}`}
         </p>
         {moveBar}
+        {day !== null && isClosed(schedule.data, day) && (
+          <p className="message warning">{s.schedule.weeks.noClasses(closedLabel(schedule.data, day)!)}</p>
+        )}
         <Legend placements={placements} />
         {day === null ? (
           <WeekView

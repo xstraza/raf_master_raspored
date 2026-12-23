@@ -73,7 +73,8 @@ def test_week_lists_working_days_with_dates(client, started):
     schedule = week(client, started, "2026-10-12")
 
     assert schedule["week"]["days"] == [
-        {"day": day, "date": f"2026-10-{12 + day}", "in_semester": True} for day in range(5)
+        {"day": day, "date": f"2026-10-{12 + day}", "in_semester": True, "non_teaching": None}
+        for day in range(5)
     ]
 
 

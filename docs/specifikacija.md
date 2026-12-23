@@ -153,7 +153,7 @@ Tipska nedelja ostaje izvor istine. Smeštaji i ugovor generatora se ne menjaju.
 
 - Administrator pokreće semestar koji ima konačnu verziju i unosi prvi i poslednji dan nastave.
 - Pokretanje je korak u jednom smeru. Dok je semestar pokrenut, konačna verzija ne može da se vrati u nacrt, obriše ni zameni drugom, a njeni smeštaji se ne menjaju kao tipska nedelja. Generisanje i nacrti i dalje rade, ali nacrt ne može da postane konačna verzija.
-- Pokretanje se poništava samo dok semestar nema događaje, izmene termina ni trajna pomeranja.
+- Pokretanje se poništava samo dok semestar nema neradne periode, događaje, izmene termina ni trajna pomeranja.
 
 **Neradni periodi**
 

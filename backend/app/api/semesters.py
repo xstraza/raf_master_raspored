@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.errors import Conflict, get_or_404
 from app.api.placements import PLACEMENT_DETAILS, placement_out
 from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart, WeekDayOut, WeekOut
-from app.dated import teaches_on, week_occurrences, week_start
+from app.dated import in_semester, non_teaching_label, week_occurrences, week_start
 from app.db import get_session
 from app.models import (
     Allocation,
@@ -103,7 +103,15 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
         **grid,
         week=WeekOut(
             start=monday,
-            days=[WeekDayOut(day=day, date=date, in_semester=teaches_on(semester, date)) for day, date in dates],
+            days=[
+                WeekDayOut(
+                    day=day,
+                    date=date,
+                    in_semester=in_semester(semester, date),
+                    non_teaching=non_teaching_label(semester, date),
+                )
+                for day, date in dates
+            ],
         ),
         placements=[placement_out(o.placement, o) for o in week_occurrences(semester, placements, monday)],
     )
@@ -115,6 +123,12 @@ def final_version(session: Session, semester_id: int) -> ScheduleVersion | None:
             ScheduleVersion.semester_id == semester_id, ScheduleVersion.status == ScheduleStatus.FINAL
         )
     ).first()
+
+
+def dated_data(semester: Semester) -> str:
+    """Šta semestar ima vezano za datume, za poruku, ili prazno ako nema ništa."""
+    found = [("neradni periodi", len(semester.non_teaching_periods))]
+    return ", ".join(f"{name} ({number})" for name, number in found if number)
 
 
 @router.post("/semesters/{semester_id}/start", response_model=SemesterOut)
@@ -147,6 +161,9 @@ def stop_semester(semester_id: int, session: Session = Depends(get_session)):
     semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
     if not semester.started:
         raise Conflict("Semestar nije pokrenut.")
+    dated = dated_data(semester)
+    if dated:
+        raise Conflict(f"Pokretanje ne može da se poništi dok semestar ima podatke vezane za datume: {dated}.")
 
     before = {"start_date": semester.start_date.isoformat(), "end_date": semester.end_date.isoformat()}
     semester.start_date, semester.end_date = None, None
