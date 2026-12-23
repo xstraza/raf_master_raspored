@@ -254,7 +254,7 @@ def test_non_teaching_period_cannot_be_removed_when_a_class_would_return_onto_an
     assert response.status_code == 409
     assert response.json()["detail"] == (
         "Period ne može da se skrati ni ukloni: 12. 10. 2026. bi čas „Uvod u programiranje” i događaj "
-        "„Gostujuće predavanje” bili u učionici Raf 6 u isto vreme. Prvo pomerite ili obrišite događaj."
+        "„Gostujuće predavanje” bili u učionici Raf 6 u isto vreme. Prvo oslobodite taj termin."
     )
     assert [p["id"] for p in client.get(f"/api/semesters/{started.id}/non-teaching-periods").json()] == [period["id"]]
     assert week(client, started, MONDAY)["week"]["days"][0]["non_teaching"] == "Dan primirja"

@@ -181,6 +181,17 @@ export const s = {
       restore: "Vrati termin",
       restoreError: "Termin nije mogao da se vrati.",
     },
+    makeup: {
+      label: (date: string) => `Nadoknada za ${date}`,
+      remove: "Ukloni nadoknadu",
+      removeError: "Nadoknada nije mogla da se ukloni.",
+      tray: "Čeka nadoknadu:",
+      trayItem: (course: string, kind: string, date: string) => `${course} · ${kind} · ${date}`,
+      dragHint:
+        "Termin se pomera prevlačenjem i menja se samo u ovoj nedelji. Otkazan termin se prevlači iz trake „Čeka nadoknadu” u bilo koju nedelju. Ako je učionica zauzeta, bira se druga.",
+      dayDragHint:
+        "Termin se prevlači levo-desno u drugi sat, a gore-dole u drugu učionicu, i menja se samo u ovoj nedelji. U drugi dan se prelazi zadržavanjem nad karticom dana.",
+    },
     nonTeaching: {
       title: (count: number) => `Neradni periodi (${count})`,
       hint: "U neradnom periodu nema redovnih časova. Praznik je period od jednog dana.",

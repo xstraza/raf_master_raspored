@@ -117,6 +117,9 @@ class PlacementOut(ApiModel):
 
     id: int
     class_session_id: int
+    # Za nadoknadu: izmena termina i datum otkazanog termina. Prazno za redovan termin.
+    change_id: int | None = None
+    original_date: datetime.date | None = None
     day: int
     start_slot: int
     duration_slots: int
@@ -165,6 +168,8 @@ class OccurrenceChangeOut(ApiModel):
     reason: str | None
     # Otkazan termin: čas sa prvobitnim datumom, slotom i učionicom.
     original: PlacementOut
+    # Nadoknada, ili prazno dok nije zakazana.
+    makeup: PlacementOut | None = None
 
 
 class WeekDayOut(ApiModel):
@@ -362,9 +367,19 @@ class EventUpdate(BaseModel):
     room_id: int = None
 
 
+class Makeup(BaseModel):
+    """Kada i gde se otkazan termin nadoknađuje. Trajanje, nastavnik i grupe su od časa."""
+
+    date: datetime.date
+    start_slot: Annotated[int, Field(ge=0)]
+    room_id: int
+
+
 class OccurrenceCancel(BaseModel):
     """Termin koji se otkazuje: čas i datum na koji se održava."""
 
     class_session_id: int
     date: datetime.date
     reason: optional_text(255) = None
+    # Pomeranje termina u jednom koraku: otkazivanje sa nadoknadom.
+    makeup: Makeup | None = None

@@ -1,8 +1,39 @@
 /** Pravila ručnog pomeranja časa, zajednička za sve prikaze rasporeda. */
-import type { Placement, Room } from "./api";
+import type { Event, OccurrenceChange, Placement, Room } from "./api";
 
 /** Dan i početni slot u koji se čas pomera. */
 export type Target = { day: number; slot: number };
+
+/**
+ * Događaj kao zauzeće učionice u pravilima pomeranja. Nema nastavnika ni grupe,
+ * pa ne zauzima ljude, a učionica mu je zauzeta kao da je čas.
+ */
+export function blocker(event: Event): Placement {
+  return {
+    id: -1_000_000_000 - event.id,
+    class_session_id: 0,
+    change_id: null,
+    original_date: null,
+    day: event.day,
+    start_slot: event.start_slot,
+    duration_slots: event.duration_slots,
+    date: event.date,
+    class_type: "lecture",
+    course: { id: 0, name: event.title, study_semester: 0, study_programs: [] },
+    teacher: { id: 0, first_name: "", last_name: "" },
+    room: event.room,
+    student_groups: [],
+  };
+}
+
+/**
+ * Otkazan termin koji čeka nadoknadu, kao čas koji se prevlači na novo mesto.
+ * Nosi id kakav će imati nadoknada, da se u drugoj nedelji ne bi pomešao sa
+ * redovnim terminom istog časa, koji mu zauzima nastavnika i grupe.
+ */
+export function waiting(change: OccurrenceChange): Placement {
+  return { ...change.original, id: -change.id, change_id: change.id, original_date: change.original.date };
+}
 
 /** Da li dva časa dele nastavnika ili neku grupu, pa ne smeju da se preklope ni u kojoj učionici. */
 export function sharePeople(a: Placement, b: Placement): boolean {

@@ -39,13 +39,14 @@ def test_occurrence_is_cancelled_and_logged(client, session, started):
 
     assert response.status_code == 201
     change = response.json()
-    assert change == {"id": change["id"], "reason": "Bolovanje", "original": lecture}
+    assert change == {"id": change["id"], "reason": "Bolovanje", "original": lecture, "makeup": None}
     log = session.scalars(select(ChangeLog).where(ChangeLog.entity == "occurrence_change")).one()
     assert (log.entity_id, log.action) == (change["id"], "cancel")
     assert log.details == {
         "class_session_id": lecture["class_session_id"],
         "original_date": MONDAY,
         "reason": "Bolovanje",
+        "makeup": None,
     }
 
 
@@ -164,7 +165,7 @@ def test_occurrence_cannot_be_restored_onto_an_event(client, started, rooms):
     assert response.status_code == 409
     assert response.json()["detail"] == (
         "Termin ne može da se vrati: 12. 10. 2026. bi čas „Uvod u programiranje” i događaj "
-        "„Gostujuće predavanje” bili u učionici Raf 6 u isto vreme. Prvo pomerite ili obrišite događaj."
+        "„Gostujuće predavanje” bili u učionici Raf 6 u isto vreme. Prvo oslobodite taj termin."
     )
     assert [c["id"] for c in week(client, started, MONDAY)["pending"]] == [change["id"]]
     assert len(week(client, started, MONDAY)["placements"]) == 5

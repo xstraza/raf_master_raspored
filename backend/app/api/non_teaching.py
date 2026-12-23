@@ -39,7 +39,7 @@ def refuse_if_classes_return_onto_events(session: Session, semester: Semester, d
     collision = class_meets_event(session, semester, sorted(days))
     if collision is not None:
         session.rollback()
-        raise Conflict(f"Period ne može da se skrati ni ukloni: {collision}. Prvo pomerite ili obrišite događaj.")
+        raise Conflict(f"Period ne može da se skrati ni ukloni: {collision}. Prvo oslobodite taj termin.")
 
 
 def details(period: NonTeachingPeriod) -> dict:

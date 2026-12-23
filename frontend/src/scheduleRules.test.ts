@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Placement, Room } from "./api";
-import { busySlots, conflictsOf, dropAt, dropInRoom, openDays } from "./scheduleRules";
-import { group, placement } from "./testing";
+import { blocker, busySlots, conflictsOf, dropAt, dropInRoom, openDays, roomIsFree, waiting } from "./scheduleRules";
+import { event, group, placement } from "./testing";
 
 function room(id: number, roomType: string | null): Room {
   return { id, name: `Raf ${id}`, capacity: null, room_type: roomType, equipment: [] };
@@ -115,5 +115,44 @@ describe("openDays", () => {
     const busyMorning = withTeacher(placement([g501], { day: 1, start: 0, duration: 1, roomId: hall.id }), 21);
     const items = [long, busyMorning];
     expect(openDays(long, busySlots(conflictsOf(long, items)), items, rooms, [0, 1], 12)).toEqual(new Set([0]));
+  });
+});
+
+describe("events and waiting occurrences in the rules", () => {
+  const moving = placement([group("101", "RN", 1)], { day: 3, start: 0, duration: 2, roomId: lab.id });
+
+  it("an event takes its room but nobody's time", () => {
+    const guest = blocker(event({ day: 0, start: 2, duration: 2, roomId: lab.id }));
+    expect(conflictsOf(moving, [guest])).toEqual([]);
+    expect(roomIsFree(lab.id, moving, { day: 0, slot: 1 }, [guest])).toBe(false);
+    expect(roomIsFree(lab.id, moving, { day: 0, slot: 4 }, [guest])).toBe(true);
+    expect(roomIsFree(otherLab.id, moving, { day: 0, slot: 1 }, [guest])).toBe(true);
+  });
+
+  it("a class dropped onto an event is offered another room", () => {
+    const guest = blocker(event({ day: 0, start: 0, duration: 2, roomId: lab.id }));
+    const drop = dropAt(moving, { day: 0, slot: 0 }, new Map(), [guest], rooms, 12);
+    expect(drop.kind).toBe("chooseRoom");
+    expect(drop.kind === "chooseRoom" && drop.rooms.map((free) => free.id)).toEqual([otherLab.id, hall.id, untyped.id]);
+  });
+
+  it("a class cannot be dropped into the room of an event in the day grid", () => {
+    const guest = blocker(event({ day: 0, start: 0, duration: 2, roomId: hall.id }));
+    const drop = dropInRoom(moving, { day: 0, slot: 1, roomId: hall.id }, new Map(), [guest], rooms, 12);
+    expect(drop).toEqual({ kind: "invalid", reason: "room" });
+  });
+
+  it("a waiting occurrence is blocked by the regular class of the same course in another week", () => {
+    const regular = { ...moving, date: "2026-10-22" };
+    const cancelled = waiting({ id: 7, reason: null, original: { ...moving, date: "2026-10-15" }, makeup: null });
+    expect(cancelled).toMatchObject({ id: -7, change_id: 7, original_date: "2026-10-15" });
+    expect(conflictsOf(cancelled, [regular])).toEqual([regular]);
+    expect(dropAt(cancelled, { day: 3, slot: 1 }, busySlots([regular]), [regular], rooms, 12).kind).toBe("invalid");
+    expect(dropAt(cancelled, { day: 3, slot: 2 }, busySlots([regular]), [regular], rooms, 12).kind).toBe("move");
+  });
+
+  it("two events and a class never look like the same thing", () => {
+    const ids = [blocker(event()), blocker(event()), moving].map((item) => item.id);
+    expect(new Set(ids).size).toBe(3);
   });
 });

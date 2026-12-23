@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.placements import PLACEMENT_DETAILS
-from app.dated import Calendar, format_date, overlaps
+from app.dated import Calendar, Occurrence, format_date, overlaps, shared_resource
 from app.models import (
     Allocation,
     ClassSession,
@@ -97,8 +97,23 @@ def room_taken_by(
     return None
 
 
+def makeup_conflict(session: Session, dated: Calendar, makeup: Occurrence) -> str | None:
+    """Sa čim bi se nadoknada preklopila na svoj datum, za poruku, ili ništa ako je termin slobodan."""
+    for other in dated.on(makeup.date):
+        if other.makeup_of is not None and other.makeup_of is makeup.makeup_of:
+            continue
+        shared = shared_resource(makeup, other)
+        if shared is not None:
+            return f"Termin je zauzet. Nadoknada se preklapa sa časom „{other.course_name}” ({shared})."
+    for event in events_between(session, dated.semester.id, makeup.date, makeup.date):
+        taken = overlaps(makeup.start_slot, makeup.duration_slots, event.start_slot, event.duration_slots)
+        if event.room_id == makeup.room.id and taken:
+            return f"Učionica je zauzeta. Nadoknada se preklapa sa događajem „{event.title}”."
+    return None
+
+
 def class_meets_event(session: Session, semester: Semester, days: list[datetime.date]) -> str | None:
-    """Prvi čas koji se nekog od datih datuma održava u učionici i slotu nekog događaja, za poruku.
+    """Prvo preklapanje nekog od datih datuma, za poruku: čas i događaj u istoj učionici, ili dva časa.
 
     Služi kad izmena vraća redovne časove na datume na kojima ih nije bilo.
     """
@@ -108,6 +123,14 @@ def class_meets_event(session: Session, semester: Semester, days: list[datetime.
     events = events_between(session, semester.id, min(days), max(days))
     for day in sorted(days):
         occurrences = dated.on(day)
+        for index, occurrence in enumerate(occurrences):
+            for other in occurrences[index + 1 :]:
+                shared = shared_resource(occurrence, other)
+                if shared is not None:
+                    return (
+                        f"{format_date(day)} bi časovi „{occurrence.course_name}” i „{other.course_name}” "
+                        f"bili u isto vreme, a dele: {shared}"
+                    )
         for event in (event for event in events if event.date == day):
             for occurrence in occurrences:
                 taken = overlaps(event.start_slot, event.duration_slots, occurrence.start_slot, occurrence.duration_slots)

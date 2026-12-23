@@ -21,6 +21,11 @@ export function closedLabel(schedule: Schedule, day: number): string | null {
   return dated.non_teaching;
 }
 
+/** Dan izabrane nedelje koji je pre prvog ili posle poslednjeg dana nastave. Tamo ne može ni nadoknada. */
+export function isOutside(schedule: Schedule, day: number): boolean {
+  return weekDay(schedule, day)?.in_semester === false;
+}
+
 /** Dan izabrane nedelje u kom nema redovne nastave. */
 export function isClosed(schedule: Schedule, day: number): boolean {
   return closedLabel(schedule, day) !== null;
