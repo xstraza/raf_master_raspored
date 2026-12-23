@@ -6,11 +6,20 @@ import { colorKey, colorStyle } from "../colors";
 import { buildings, hour } from "../day";
 import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
 import { trackDrag } from "../drag";
-import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
+import {
+  blocker,
+  busySlots,
+  conflictsOf,
+  dropInRoom,
+  openDays,
+  type RoomDrop,
+  type RoomTarget,
+  type Target,
+} from "../scheduleRules";
 import { s } from "../strings";
 import { clock, slotLabel, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
-import { freeRange, NEW_EVENT_ID, paintSpan, takenSlots } from "../events";
+import { eventDrop, freeRange, NEW_EVENT_ID, paintSpan, takenSlots } from "../events";
 import { EVENT_ANCHOR, eventTime } from "./Events";
 import { useScheduleLink } from "./WeekPicker";
 
@@ -177,10 +186,16 @@ function dropLabel(drop: RoomDrop): string | null {
 }
 
 type DayDrag = {
+  /** Čas koji se drži, ili događaj kao zauzeće učionice. */
   placement: Placement;
+  /** Događaj koji se drži. Prazno kad se drži čas. */
+  source: Event | null;
   busy: Map<number, Set<number>>;
   target: RoomTarget | null;
 };
+
+/** Pomera događaj u dan, početni slot i učionicu izabrane nedelje. */
+export type MoveEvent = (event: Event, day: number, start_slot: number, roomId: number) => void;
 
 /** Pomera čas u novi termin i učionicu. Upozorenje je za učionicu drugog tipa. */
 export type MoveInRoom = (placement: Placement, target: Target, room: Room, warning: string | null) => void;
@@ -199,6 +214,7 @@ export function DayGrid({
   events,
   activeEventId = null,
   onEventClick,
+  onEventMove,
   onPaint,
   onDragChange,
 }: {
@@ -219,6 +235,8 @@ export function DayGrid({
   activeEventId?: number | null;
   /** Bez ovoga se događaj ne može otvoriti. */
   onEventClick?: (event: Event) => void;
+  /** Bez ovoga se događaji ne mogu prevlačiti. */
+  onEventMove?: MoveEvent;
   /** Nov događaj nacrtan po praznom delu reda učionice. Bez ovoga se ne crta. */
   onPaint?: (roomId: number, start_slot: number, duration_slots: number) => void;
   /** Javlja kad čas počne i prestane da se drži, da bi kartice dana mogle da prime čas. */
@@ -241,10 +259,15 @@ export function DayGrid({
 
   const occupancy = [...placements, ...blockers];
   /** Dan van semestra ne prima ni nadoknadu. */
-  const judge = (current: DayDrag, target: RoomTarget): RoomDrop =>
-    isOutside(schedule, target.day)
-      ? { kind: "invalid", reason: "outside" }
-      : dropInRoom(current.placement, target, current.busy, occupancy, rooms, slotsPerDay);
+  function judge(current: DayDrag, target: RoomTarget): RoomDrop {
+    if (isOutside(schedule, target.day)) return { kind: "invalid", reason: "outside" };
+    if (!current.source) return dropInRoom(current.placement, target, current.busy, occupancy, rooms, slotsPerDay);
+    // Događaj zauzima samo učionicu, i tip učionice za njega nije upozorenje.
+    const others = occupancy.filter((other) => other.id !== current.placement.id);
+    const drop = eventDrop(current.source, target, others, slotsPerDay);
+    if (drop === "outside") return { kind: "invalid", reason: "outside" };
+    return drop === "taken" ? { kind: "invalid", reason: "room" } : { kind: "move", warning: null };
+  }
 
   /** Učionica i slot ispod pokazivača, ili ništa ako pokazivač nije nad nekim redom. */
   function targetAt(x: number, y: number, grabbed: number, duration: number): RoomTarget | null {
@@ -257,16 +280,17 @@ export function DayGrid({
     return null;
   }
 
-  function grab(event: ReactPointerEvent<HTMLElement>, placement: Placement) {
-    if (event.button !== 0 || !onMove) return;
+  /** `source` je događaj koji se hvata. Tada je `placement` njegovo zauzeće učionice. */
+  function grab(event: ReactPointerEvent<HTMLElement>, placement: Placement, source: Event | null = null) {
+    if (event.button !== 0 || !(source ? onEventMove : onMove)) return;
     const track = tracks.current.get(placement.room.id);
     if (!track) return;
     const slotWidth = track.getBoundingClientRect().width / slotsPerDay;
     const offset = event.clientX - event.currentTarget.getBoundingClientRect().left;
     // Sat časa za koji je uhvaćen, da čas ne skoči pod pokazivač svojim početkom.
     const grabbed = Math.max(0, Math.min(Math.floor(offset / slotWidth), placement.duration_slots - 1));
-    const busy = busySlots(conflictsOf(placement, placements));
-    let current: DayDrag = { placement, busy, target: null };
+    const busy = source ? new Map<number, Set<number>>() : busySlots(conflictsOf(placement, placements));
+    let current: DayDrag = { placement, source, busy, target: null };
     let started = false;
 
     function end() {
@@ -295,7 +319,8 @@ export function DayGrid({
         const drop = judge(current, target);
         const room = rooms.find((candidate) => candidate.id === target.roomId);
         if (drop.kind !== "move" || !room) return;
-        onMove?.(placement, { day: target.day, slot: target.slot }, room, dropLabel(drop));
+        if (source) onEventMove?.(source, target.day, target.slot, room.id);
+        else onMove?.(placement, { day: target.day, slot: target.slot }, room, dropLabel(drop));
       },
     });
   }
@@ -397,7 +422,8 @@ export function DayGrid({
                     <button
                       key={`event-${event.id}`}
                       type="button"
-                      className={`bar event${event.id === NEW_EVENT_ID ? " draft" : ""}${event.id === activeEventId ? " editing" : ""}`}
+                      className={`bar event${event.id === NEW_EVENT_ID ? " draft" : ""}${event.id === activeEventId ? " editing" : ""}${onEventMove ? " movable" : ""}${drag?.source?.id === event.id ? " dragged" : ""}`}
+                      onPointerDown={onEventMove && ((pointer) => grab(pointer, blocker(event), event))}
                       style={{ gridColumn: `${event.start_slot + 1} / span ${event.duration_slots}` }}
                       title={`${event.title || s.schedule.events.untitled} · ${eventTime(schedule, event)}`}
                       disabled={!onEventClick}

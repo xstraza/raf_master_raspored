@@ -260,8 +260,9 @@ export const s = {
       notWorkingDay: "Dan nije radni dan semestra.",
       noFreeSlot: "Nema slobodnog termina za novi događaj.",
       addHint: "Novi događaj se postavlja na prvi slobodan termin. Klik na događaj u rasporedu otvara njegove podatke.",
+      undo: (title: string) => `Poništi poslednju izmenu događaja (${title})`,
       paintHint:
-        "Novi događaj se crta po praznim terminima: pritisnite na početak i povucite do kraja, ili kliknite za jedan čas. Naziv se upisuje posle.",
+        "Novi događaj se crta po praznim terminima: pritisnite na početak i povucite do kraja, ili kliknite za jedan čas. Naziv se upisuje posle. Događaj se pomera prevlačenjem.",
     },
     cancel: {
       action: "Otkaži termin",

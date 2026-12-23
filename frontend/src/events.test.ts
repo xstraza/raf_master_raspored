@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   draftOf,
+  eventDrop,
   firstFree,
   freeRange,
   NEW_EVENT_ID,
@@ -167,5 +168,28 @@ describe("paintSpan", () => {
   it("staje na ivici slobodnog opsega", () => {
     expect(paintSpan(5, 11, range)).toEqual({ start_slot: 5, duration_slots: 3 });
     expect(paintSpan(5, 0, range)).toEqual({ start_slot: 4, duration_slots: 2 });
+  });
+});
+
+describe("eventDrop", () => {
+  const moving = event({ day: 0, start: 2, duration: 2, roomId: 1 });
+  const others = [placement([], { day: 0, start: 5, duration: 2, roomId: 1 }), event({ day: 1, start: 2, roomId: 2 })];
+
+  it("slobodan termin prima događaj", () => {
+    expect(eventDrop(moving, { day: 0, slot: 3, roomId: 1 }, others, 12)).toBe("move");
+    expect(eventDrop(moving, { day: 1, slot: 2, roomId: 1 }, others, 12)).toBe("move");
+  });
+
+  it("isto mesto nije pomeranje", () => {
+    expect(eventDrop(moving, { day: 0, slot: 2, roomId: 1 }, others, 12)).toBe("same");
+  });
+
+  it("zauzeta učionica odbija događaj", () => {
+    expect(eventDrop(moving, { day: 0, slot: 4, roomId: 1 }, others, 12)).toBe("taken");
+    expect(eventDrop(moving, { day: 1, slot: 1, roomId: 2 }, others, 12)).toBe("taken");
+  });
+
+  it("događaj mora da stane u dan", () => {
+    expect(eventDrop(moving, { day: 0, slot: 11, roomId: 1 }, others, 12)).toBe("outside");
   });
 });

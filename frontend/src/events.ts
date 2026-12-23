@@ -10,15 +10,19 @@ export const NEW_EVENT_ID = 0;
 /** Sve što zauzima učionicu u nekom danu: čas, nadoknada ili događaj. */
 export type Span = { day: number; start_slot: number; duration_slots: number; room: { id: number } };
 
-export function draftOf(event: Event): EventDraft {
+/** Ono što se o događaju šalje serveru. */
+export function inputOf(event: Event): EventInput {
   return {
-    id: event.id,
     title: event.title,
     date: event.date,
     start_slot: event.start_slot,
     duration_slots: event.duration_slots,
     room_id: event.room.id,
   };
+}
+
+export function draftOf(event: Event): EventDraft {
+  return { id: event.id, ...inputOf(event) };
 }
 
 /** Šta u nedelji zauzima učionice, bez događaja koji se upravo menja. */
@@ -141,4 +145,19 @@ export function placeBeside(
   if (anchor.left - gap - width >= gap) return { left: anchor.left - gap - width, top };
   if (anchor.bottom + gap + height <= viewHeight - gap) return { left, top: anchor.bottom + gap };
   return { left, top: within(anchor.top - gap - height, height, viewHeight) };
+}
+
+/** Ishod puštanja događaja koji se prevlači: pomera se, vraćen je gde je bio, učionica je zauzeta, ili ne staje u dan. */
+export type EventDrop = "move" | "same" | "taken" | "outside";
+
+/** `others` je sve što zauzima učionice osim samog događaja. Trajanje se pri pomeranju ne menja. */
+export function eventDrop(
+  event: Pick<Event, "day" | "start_slot" | "duration_slots" | "room">,
+  target: { day: number; slot: number; roomId: number },
+  others: Span[],
+  slotsPerDay: number,
+): EventDrop {
+  if (target.slot < 0 || target.slot + event.duration_slots > slotsPerDay) return "outside";
+  if (target.day === event.day && target.slot === event.start_slot && target.roomId === event.room.id) return "same";
+  return takenRooms(others, target.day, target.slot, event.duration_slots).has(target.roomId) ? "taken" : "move";
 }

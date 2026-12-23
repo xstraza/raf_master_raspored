@@ -506,6 +506,14 @@ legend {
   background: rgb(161 38 38 / 14%);
 }
 
+/* Zašto termin ne prima događaj koji se drži. */
+.drop-preview span {
+  display: block;
+  padding: 0.2rem 0.4rem;
+  color: var(--danger);
+  font-weight: 600;
+}
+
 .move-bar {
   display: flex;
   align-items: center;
@@ -1144,6 +1152,15 @@ main:has(.day-view) {
 .block.event:disabled {
   cursor: default;
 }
+
+/* Događaj se hvata kao čas, a klik ga otvara. */
+.bar.event.movable,
+.block.event.movable {
+  user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
+}
+
 
 /* Događaj koji još nije sačuvan, i onaj čiji je oblačić otvoren. */
 .bar.event.draft,
