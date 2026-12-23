@@ -119,6 +119,8 @@ class PlacementOut(ApiModel):
     day: int
     start_slot: int
     duration_slots: int
+    # Datum termina u izabranoj nedelji. Prazno u tipskoj nedelji.
+    date: datetime.date | None = None
     class_type: ClassType
     # Program i semestar predmeta određuju boju časa samo ponovaca.
     course: CourseRef
@@ -142,14 +144,34 @@ class ScheduleVersionOut(ApiModel):
     status: ScheduleStatus
 
 
+class WeekDayOut(ApiModel):
+    """Jedan radni dan izabrane nedelje."""
+
+    day: int
+    date: datetime.date
+    # Dan pre prvog ili posle poslednjeg dana nastave nije u semestru.
+    in_semester: bool
+
+
+class WeekOut(ApiModel):
+    """Izabrana nedelja: ponedeljak kojim počinje i datumi radnih dana."""
+
+    start: datetime.date
+    days: list[WeekDayOut]
+
+
 class ScheduleOut(ApiModel):
-    """Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje."""
+    """Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje.
+
+    Bez nedelje je to tipska nedelja. Uz nedelju su to termini koji se te nedelje održavaju.
+    """
 
     days: list[int]
     first_slot_start: datetime.time
     slots_per_day: int
     slot_minutes: int
     version: ScheduleVersionOut | None
+    week: WeekOut | None = None
     placements: list[PlacementOut]
 
 

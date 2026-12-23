@@ -1071,3 +1071,32 @@ main:has(.day-view) {
     background-size: 100% 100%, auto;
   }
 }
+
+/* Izbor nedelje pokrenutog semestra. */
+.week-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.week-picker-label {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* Dan izabrane nedelje u kom nema nastave. */
+.schedule-day.closed,
+.week-day.closed,
+.day-tabs button.closed:not(.primary) {
+  color: var(--muted);
+}
+
+.schedule-day small {
+  display: block;
+  font-weight: 400;
+}
+
+.schedule-column.closed {
+  background: repeating-linear-gradient(135deg, transparent 0 8px, var(--line) 8px 9px);
+}

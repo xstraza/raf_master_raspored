@@ -1,10 +1,13 @@
+import datetime
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import Conflict, get_or_404
 from app.api.placements import PLACEMENT_DETAILS, placement_out
-from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart
+from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart, WeekDayOut, WeekOut
+from app.dated import teaches_on, week_occurrences, week_start
 from app.db import get_session
 from app.models import (
     Allocation,
@@ -62,17 +65,19 @@ def list_allocations(
 
 
 @router.get("/semesters/{semester_id}/schedule", response_model=ScheduleOut)
-def get_schedule(semester_id: int, session: Session = Depends(get_session)):
-    """Konačna verzija rasporeda semestra. Bez nje je spisak smeštaja prazan."""
+def get_schedule(semester_id: int, week: datetime.date | None = None, session: Session = Depends(get_session)):
+    """Konačna verzija rasporeda semestra. Bez nje je spisak smeštaja prazan.
+
+    `week` je bilo koji dan nedelje koja se traži. Tada odgovor sadrži termine koji se
+    te nedelje održavaju, sa datumima. Bez nje je odgovor tipska nedelja.
+    """
     semester = session.get(Semester, semester_id)
     if semester is None:
         raise HTTPException(status_code=404, detail="Semestar ne postoji.")
+    if week is not None and not semester.started:
+        raise Conflict("Semestar nije pokrenut, pa raspored nema datume.")
 
-    version = session.scalars(
-        select(ScheduleVersion).where(
-            ScheduleVersion.semester_id == semester_id, ScheduleVersion.status == ScheduleStatus.FINAL
-        )
-    ).first()
+    version = final_version(session, semester_id)
     placements = []
     if version is not None:
         placements = session.scalars(
@@ -82,13 +87,25 @@ def get_schedule(semester_id: int, session: Session = Depends(get_session)):
             .order_by(Placement.day, Placement.start_slot, Placement.id)
         ).all()
 
-    return ScheduleOut(
+    grid = dict(
         days=semester.days,
         first_slot_start=semester.first_slot_start,
         slots_per_day=semester.slots_per_day,
         slot_minutes=semester.slot_minutes,
         version=version,
-        placements=[placement_out(p) for p in placements],
+    )
+    if week is None:
+        return ScheduleOut(**grid, placements=[placement_out(p) for p in placements])
+
+    monday = week_start(week)
+    dates = [(day, monday + datetime.timedelta(days=day)) for day in semester.days]
+    return ScheduleOut(
+        **grid,
+        week=WeekOut(
+            start=monday,
+            days=[WeekDayOut(day=day, date=date, in_semester=teaches_on(semester, date)) for day, date in dates],
+        ),
+        placements=[placement_out(o.placement, o) for o in week_occurrences(semester, placements, monday)],
     )
 
 

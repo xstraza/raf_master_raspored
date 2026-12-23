@@ -28,6 +28,7 @@ export function placement(groups: PlacementGroup[], options: Options = {}): Plac
     day,
     start_slot: start,
     duration_slots: duration,
+    date: null,
     class_type: "lecture",
     course: {
       id: 1,

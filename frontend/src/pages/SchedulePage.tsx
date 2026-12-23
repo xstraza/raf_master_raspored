@@ -12,7 +12,9 @@ import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
+import { dayName, isClosed } from "../dayName";
 import { SemesterBar } from "./SemesterBar";
+import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
 
 const MODES = ["grupa", "nastavnik", "ucionica"] as const;
@@ -124,7 +126,7 @@ function Block({
   onGrab?: (event: ReactPointerEvent<HTMLElement>, placement: Placement) => void;
 }) {
   const { placement, lane, lanes } = item;
-  const link = (to: Mode, id: number) => `?po=${to}&id=${id}`;
+  const link = useScheduleLink();
   const color = colorStyle(colorKey(placement));
   return (
     <article
@@ -280,8 +282,9 @@ function Grid({
     >
       <div />
       {schedule.days.map((day) => (
-        <div key={day} className="schedule-day">
-          {s.schedule.days[day]}
+        <div key={day} className={`schedule-day${isClosed(schedule, day) ? " closed" : ""}`}>
+          {dayName(schedule, day)}
+          {isClosed(schedule, day) && <small>{s.schedule.weeks.closed}</small>}
         </div>
       ))}
       <div className="schedule-times">
@@ -296,7 +299,7 @@ function Grid({
             if (element) columns.current.set(day, element);
             else columns.current.delete(day);
           }}
-          className="schedule-column"
+          className={`schedule-column${isClosed(schedule, day) ? " closed" : ""}`}
           style={{ height: `calc(${slots.length} * var(--slot))` }}
         >
           {layout([...shown, ...(drag?.hidden ?? [])].filter((placement) => placement.day === day)).map((item) => (
@@ -327,12 +330,15 @@ export default function SchedulePage() {
   const semesters = useLoad(api.semesters, []);
   // Najnoviji semestar je prvi u spisku.
   const semester = semesters.data?.[0] ?? null;
+  const [params, setParams] = useSearchParams();
+  // Pokrenut semestar se gleda po nedeljama. Ništa znači tipsku nedelju.
+  const week =
+    semester?.start_date && semester.end_date ? selectedWeek(params, semester.start_date, semester.end_date) : null;
   const schedule = useLoad(
-    () => (semester === null ? Promise.resolve(null) : api.schedule(semester.id)),
-    [semester?.id],
+    () => (semester === null ? Promise.resolve(null) : api.schedule(semester.id, week)),
+    [semester?.id, week],
   );
   const rooms = useLoad(api.rooms, []);
-  const [params, setParams] = useSearchParams();
   // Pomereni časovi, preko onoga što je učitano. Odgovor servera zamenjuje pretpostavku.
   const [moved, setMoved] = useState<Record<number, Placement>>({});
   // Termin u kom je bio poslednji pomeren čas, za poništavanje.
@@ -450,7 +456,32 @@ export default function SchedulePage() {
   const editable = semester.start_date === null;
   const semesterBar = <SemesterBar semester={semester} onChange={semesters.reload} />;
   const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
-  const placements = schedule.data.placements.map((placement) => moved[placement.id] ?? placement);
+  /** Otvara drugi prikaz. Izabrana nedelja ostaje, a sve ostalo iz adrese se odbacuje. */
+  const show = (values: Record<string, string>) => {
+    const next = new URLSearchParams(values);
+    const kept = params.get(WEEK_PARAM);
+    if (kept) next.set(WEEK_PARAM, kept);
+    setParams(next);
+  };
+  const weekPicker = semester.start_date && semester.end_date && (
+    <Field label={s.schedule.weeks.field}>
+      <WeekPicker
+        startDate={semester.start_date}
+        endDate={semester.end_date}
+        week={week}
+        onChange={(value) => {
+          const next = new URLSearchParams(params);
+          if (value === null) next.delete(WEEK_PARAM);
+          else next.set(WEEK_PARAM, value);
+          setParams(next);
+        }}
+      />
+    </Field>
+  );
+  const summary = week === null ? s.schedule.summary : s.schedule.weekSummary;
+  // Pomeranja važe za tipsku nedelju. Termini izabrane nedelje stižu sa servera sa datumima.
+  const placements =
+    week === null ? schedule.data.placements.map((placement) => moved[placement.id] ?? placement) : schedule.data.placements;
   const viewSwitch = (
     <Field label={s.schedule.viewBy}>
       <div className="segmented">
@@ -459,7 +490,7 @@ export default function SchedulePage() {
             key={candidate}
             type="button"
             className={candidate === view ? "primary" : undefined}
-            onClick={() => setParams({ po: candidate })}
+            onClick={() => show({ po: candidate })}
           >
             {s.schedule.modes[candidate]}
           </button>
@@ -491,6 +522,7 @@ export default function SchedulePage() {
         {semesterBar}
         <div className="filters">
           {viewSwitch}
+          {weekPicker}
           <Field label={s.schedule.day.show}>
             <DayTabs
               schedule={schedule.data}
@@ -502,7 +534,7 @@ export default function SchedulePage() {
         </div>
         <FilterChips placements={placements} filter={filter} onChange={(next) => setParams(writeFilter(params, next))} />
         <p className="count">
-          {s.schedule.summary(
+          {summary(
             schedule.data.version.name,
             semesterLabel(semester),
             placements.filter((placement) => matches(placement, filter)).length,
@@ -568,7 +600,7 @@ export default function SchedulePage() {
       <div className="filters">
         {viewSwitch}
         <Field label={s.schedule.modes[mode]}>
-          <select value={selectedId} onChange={(event) => setParams({ po: mode, id: event.target.value })}>
+          <select value={selectedId} onChange={(event) => show({ po: mode, id: event.target.value })}>
             {choices.map((choice) => (
               <option key={choice.id} value={choice.id}>
                 {choice.label}
@@ -576,8 +608,9 @@ export default function SchedulePage() {
             ))}
           </select>
         </Field>
+        {weekPicker}
       </div>
-      <p className="count">{s.schedule.summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
+      <p className="count">{summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
       {movable && <p className="message">{s.schedule.dragHint}</p>}
       <Legend placements={placements} />
       {moveBar}
