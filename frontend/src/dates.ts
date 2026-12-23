@@ -14,8 +14,12 @@ export function addDays(date: string, days: number): string {
 
 /** Ponedeljak nedelje u kojoj je dan. */
 export function mondayOf(date: string): string {
-  const weekday = (new Date(toMs(date)).getUTCDay() + 6) % 7;
-  return addDays(date, -weekday);
+  return addDays(date, -weekdayOf(date));
+}
+
+/** Dan u nedelji, 0 je ponedeljak. */
+export function weekdayOf(date: string): number {
+  return (new Date(toMs(date)).getUTCDay() + 6) % 7;
 }
 
 /** Današnji datum po satu korisnika. */

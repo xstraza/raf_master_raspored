@@ -254,6 +254,12 @@ export const s = {
       event: "Događaj",
       confirmDelete: (title: string) => `Obrisati događaj „${title}”?`,
       inHour: (count: number) => `Događaji (${count})`,
+      untitled: "Novi događaj",
+      takenRoom: (room: string) => `${room} · zauzeta`,
+      roomTaken: "Učionica je zauzeta u tom terminu.",
+      notWorkingDay: "Dan nije radni dan semestra.",
+      noFreeSlot: "Nema slobodnog termina za novi događaj.",
+      addHint: "Novi događaj se postavlja na prvi slobodan termin. Klik na događaj u rasporedu otvara njegove podatke.",
     },
     cancel: {
       action: "Otkaži termin",

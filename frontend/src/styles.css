@@ -1138,6 +1138,48 @@ main:has(.day-view) {
   cursor: default;
 }
 
+/* Događaj koji još nije sačuvan, i onaj čiji je oblačić otvoren. */
+.bar.event.draft,
+.block.event.draft {
+  background: #fffbe8;
+  font-style: italic;
+}
+
+.bar.event.editing,
+.block.event.editing {
+  border-style: solid;
+  box-shadow: 0 0 0 2px #7a5a00;
+  z-index: 3;
+}
+
+.filters .add-event {
+  align-self: flex-end;
+}
+
+/* Oblačić uz događaj: polja za unos i izmenu, iznad rasporeda. */
+.event-popover {
+  position: fixed;
+  z-index: 20;
+  width: min(24rem, calc(100vw - 1rem));
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  box-shadow: 0 8px 28px rgb(28 35 48 / 22%);
+}
+
+.event-popover .message {
+  margin: 0.6rem 0 0;
+}
+
+.event-popover .dialog-actions {
+  margin-top: 0.9rem;
+}
+
+.event-popover-delete {
+  margin-right: auto;
+}
+
 .events {
   margin-top: 1rem;
 }
