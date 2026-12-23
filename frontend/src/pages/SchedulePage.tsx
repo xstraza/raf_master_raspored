@@ -929,7 +929,7 @@ export default function SchedulePage() {
         <p className="message">
           {day === null
             ? s.schedule.week.hint
-            : `${s.schedule.day.hint}${editable ? ` ${s.schedule.day.dragHint}` : week !== null ? ` ${s.schedule.makeup.dayDragHint}` : ""}`}
+            : `${s.schedule.day.hint}${editable ? ` ${s.schedule.day.dragHint}` : week !== null ? ` ${s.schedule.makeup.dayDragHint} ${s.schedule.events.paintHint}` : ""}`}
         </p>
         {moveBar}
         {day !== null && isClosed(schedule.data, day) && (
@@ -959,6 +959,14 @@ export default function SchedulePage() {
               events={shownEvents}
               activeEventId={activeEventId}
               onEventClick={openEvent}
+              onPaint={
+                week !== null
+                  ? (room_id, start_slot, duration_slots) => {
+                      const date = weekDays.find((dated) => dated.day === day)?.date;
+                      if (date) setEventDraft({ id: null, title: "", date, start_slot, duration_slots, room_id });
+                    }
+                  : undefined
+              }
               onDragChange={setDayDrag}
             />
             {slot !== null && (

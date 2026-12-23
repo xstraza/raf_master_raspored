@@ -1133,6 +1133,13 @@ main:has(.day-view) {
   cursor: pointer;
 }
 
+/* Dugme ne sme da bude više od časa, da red učionice ne poraste kad se u njemu pojavi događaj. */
+.bar.event {
+  padding: 0;
+  min-width: 0;
+  line-height: 1.2;
+}
+
 .bar.event:disabled,
 .block.event:disabled {
   cursor: default;
@@ -1153,9 +1160,15 @@ main:has(.day-view) {
 }
 
 /* Prazni termini po kojima se crta nov događaj. */
-.schedule-column.paintable {
+.schedule-column.paintable,
+.day-track.paintable {
   cursor: cell;
   user-select: none;
+}
+
+/* Bez težine, da čas koji se prevlači i događaj zadrže svoj pokazivač. */
+:where(.day-track.paintable) > .bar {
+  cursor: default;
 }
 
 .schedule-column.paintable > .block {
