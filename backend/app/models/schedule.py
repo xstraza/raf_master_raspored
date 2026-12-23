@@ -3,8 +3,8 @@
 import datetime
 import enum
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, func
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, event, func, inspect
+from sqlalchemy.orm import Mapped, Session, mapped_column, relationship
 from sqlalchemy.sql import expression
 
 from app.db import Base
@@ -61,6 +61,26 @@ class ScheduleVersion(Base):
     placements: Mapped[list["Placement"]] = relationship(
         back_populates="schedule_version", cascade="all, delete-orphan"
     )
+
+
+class FinalVersionLocked(Exception):
+    """Pokušaj da se konačna verzija pokrenutog semestra obriše, vrati u nacrt ili zameni."""
+
+
+@event.listens_for(Session, "before_flush")
+def keep_final_version_of_started_semester(session: Session, flush_context, instances) -> None:
+    """Dok je semestar pokrenut, njegova konačna verzija ostaje konačna i nijedna druga to ne postaje.
+
+    Pravilo je ovde, a ne u jednom zahtevu, da bi važilo za svaki budući put do verzija.
+    """
+    for version in session.deleted:
+        if isinstance(version, ScheduleVersion) and version.status is ScheduleStatus.FINAL and version.semester.started:
+            raise FinalVersionLocked("Semestar je pokrenut, pa konačna verzija ne može da se obriše.")
+    for version in session.dirty:
+        if not isinstance(version, ScheduleVersion) or not inspect(version).attrs.status.history.has_changes():
+            continue
+        if version.semester.started:
+            raise FinalVersionLocked("Semestar je pokrenut, pa se konačna verzija ne menja.")
 
 
 class Placement(Base):

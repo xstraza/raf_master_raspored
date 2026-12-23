@@ -12,6 +12,7 @@ import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
+import { SemesterBar } from "./SemesterBar";
 import { FilterChips, WeekView } from "./WeekView";
 
 const MODES = ["grupa", "nastavnik", "ucionica"] as const;
@@ -445,6 +446,9 @@ export default function SchedulePage() {
     </div>
   );
 
+  // Tipska nedelja pokrenutog semestra se ne menja, pa nema prevlačenja.
+  const editable = semester.start_date === null;
+  const semesterBar = <SemesterBar semester={semester} onChange={semesters.reload} />;
   const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
   const placements = schedule.data.placements.map((placement) => moved[placement.id] ?? placement);
   const viewSwitch = (
@@ -484,6 +488,7 @@ export default function SchedulePage() {
     return (
       <>
         <h1>{s.schedule.title}</h1>
+        {semesterBar}
         <div className="filters">
           {viewSwitch}
           <Field label={s.schedule.day.show}>
@@ -503,7 +508,9 @@ export default function SchedulePage() {
             placements.filter((placement) => matches(placement, filter)).length,
           )}
         </p>
-        <p className="message">{day === null ? s.schedule.week.hint : `${s.schedule.day.hint} ${s.schedule.day.dragHint}`}</p>
+        <p className="message">
+          {day === null ? s.schedule.week.hint : `${s.schedule.day.hint}${editable ? ` ${s.schedule.day.dragHint}` : ""}`}
+        </p>
         {moveBar}
         <Legend placements={placements} />
         {day === null ? (
@@ -524,7 +531,7 @@ export default function SchedulePage() {
               slot={slot}
               filter={filter}
               onSelectSlot={(nextSlot) => open(day, nextSlot)}
-              onMove={moveInRoom}
+              onMove={editable ? moveInRoom : undefined}
               onDragChange={setDayDrag}
             />
             {slot !== null && (
@@ -547,7 +554,7 @@ export default function SchedulePage() {
   const mode: Mode = view;
   const choices = options(placements, mode);
   // U prikazu po učionici se ne pomera: tamo bi se pomeranje svodilo na promenu učionice.
-  const movable = mode !== "ucionica";
+  const movable = editable && mode !== "ucionica";
   const requested = Number(params.get("id"));
   const selectedId = choices.some((choice) => choice.id === requested) ? requested : (choices[0]?.id ?? 0);
   const shown = placements.filter((placement) =>
@@ -557,6 +564,7 @@ export default function SchedulePage() {
   return (
     <>
       <h1>{s.schedule.title}</h1>
+      {semesterBar}
       <div className="filters">
         {viewSwitch}
         <Field label={s.schedule.modes[mode]}>

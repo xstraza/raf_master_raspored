@@ -58,7 +58,14 @@ export type StudentGroupInput = {
 
 export type CourseRef = Pick<Course, "id" | "name" | "study_semester" | "study_programs">;
 
-export type Semester = { id: number; academic_year: string; term: Term };
+export type Semester = {
+  id: number;
+  academic_year: string;
+  term: Term;
+  /** Prvi i poslednji dan nastave, na primer "2026-10-05". Prazno dok semestar nije pokrenut. */
+  start_date: string | null;
+  end_date: string | null;
+};
 
 export type ClassSession = {
   id: number;
@@ -158,6 +165,9 @@ export const api = {
   courses: (params: { q?: string; study_program_id?: number | null; study_semester?: number | null } = {}) =>
     get<Course[]>("/api/courses", params),
   semesters: () => get<Semester[]>("/api/semesters"),
+  startSemester: (id: number, start_date: string, end_date: string) =>
+    post<Semester>(`/api/semesters/${id}/start`, { start_date, end_date }),
+  stopSemester: (id: number) => send<Semester>("DELETE", `/api/semesters/${id}/start`),
   allocations: (semesterId: number, params: { teacher_id?: number | null; course_id?: number | null } = {}) =>
     get<Allocation[]>(`/api/semesters/${semesterId}/allocations`, params),
   schedule: (semesterId: number) => get<Schedule>(`/api/semesters/${semesterId}/schedule`),

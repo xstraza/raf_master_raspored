@@ -7,7 +7,17 @@ from sqlalchemy.orm import Session, selectinload
 from app.api.errors import Conflict, get_or_404
 from app.api.schemas import PlacementMove, PlacementOut
 from app.db import get_session
-from app.models import Allocation, ChangeLog, ClassSession, Course, Placement, Room, ScheduleVersion, StudentGroup
+from app.models import (
+    Allocation,
+    ChangeLog,
+    ClassSession,
+    Course,
+    Placement,
+    Room,
+    ScheduleStatus,
+    ScheduleVersion,
+    StudentGroup,
+)
 from app.models.semester import class_session_student_groups
 
 router = APIRouter(tags=["raspored"])
@@ -71,6 +81,9 @@ def move_placement(placement_id: int, data: PlacementMove, session: Session = De
     version = session.get(ScheduleVersion, placement.schedule_version_id, with_for_update=True)
     semester = version.semester
     duration = placement.class_session.duration_slots
+
+    if semester.started and version.status is ScheduleStatus.FINAL:
+        raise Conflict("Semestar je pokrenut, pa se tipska nedelja više ne menja.")
 
     if data.day not in semester.days:
         raise HTTPException(status_code=422, detail="Dan nije radni dan semestra.")

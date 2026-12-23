@@ -136,6 +136,16 @@ export const s = {
     roomTaken: (course: string, room: string) =>
       `Učionica ${room} je zauzeta u tom terminu. Izaberite slobodnu učionicu za čas „${course}”.`,
     room: "Učionica",
+    semester: {
+      notStarted: "Semestar nije pokrenut. Raspored je tipska nedelja i može da se menja.",
+      start: "Pokreni semestar",
+      startHint:
+        "Od pokretanja konačna verzija važi po datumima i više se ne menja kao tipska nedelja. Pokretanje može da se poništi dok nema događaja ni izmena termina.",
+      startDate: "Prvi dan nastave",
+      endDate: "Poslednji dan nastave",
+      started: (from: string, to: string) => `Semestar je pokrenut: nastava traje od ${from} do ${to}`,
+      stop: "Poništi pokretanje",
+    },
     seats: (capacity: number) => `${capacity} mesta`,
     week: {
       hint: "Klik na ćeliju otvara taj dan i sat. Broj kaže koliko je učionica zgrade zauzeto, a traka čiji su časovi. Crven okvir: nema slobodne učionice; narandžast: slobodne su najviše dve. Uz filter broj kaže koliko časova mu odgovara.",

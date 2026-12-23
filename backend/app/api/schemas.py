@@ -64,6 +64,16 @@ class SemesterOut(ApiModel):
     id: int
     academic_year: str
     term: Term
+    # Prvi i poslednji dan nastave. Prazno dok semestar nije pokrenut.
+    start_date: datetime.date | None
+    end_date: datetime.date | None
+
+
+class SemesterStart(BaseModel):
+    """Prvi i poslednji dan nastave semestra koji se pokreće."""
+
+    start_date: datetime.date
+    end_date: datetime.date
 
 
 class StudentGroupRef(ApiModel):
