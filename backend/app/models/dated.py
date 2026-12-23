@@ -2,10 +2,11 @@
 
 import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
+from app.models.master import Room
 from app.models.semester import Semester
 
 
@@ -22,3 +23,26 @@ class NonTeachingPeriod(Base):
     label: Mapped[str] = mapped_column(String(255))
 
     semester: Mapped[Semester] = relationship(back_populates="non_teaching_periods")
+
+
+class Event(Base):
+    """Događaj: jednokratno zauzeće jedne učionice na određeni datum. Ne zauzima nastavnike ni grupe."""
+
+    __tablename__ = "events"
+    __table_args__ = (
+        CheckConstraint("start_slot >= 0", name="start_slot_non_negative"),
+        CheckConstraint("duration_slots >= 1", name="duration_slots_positive"),
+        Index("ix_events_semester_id_date", "semester_id", "date"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    semester_id: Mapped[int] = mapped_column(ForeignKey("semesters.id", ondelete="CASCADE"))
+    room_id: Mapped[int] = mapped_column(ForeignKey("rooms.id"))
+    title: Mapped[str] = mapped_column(String(255))
+    date: Mapped[datetime.date]
+    start_slot: Mapped[int]  # 0 je prvi slot u danu
+    # Bez ograničenja od 4 slota: događaj može da traje ceo dan.
+    duration_slots: Mapped[int]
+
+    semester: Mapped[Semester] = relationship(back_populates="events")
+    room: Mapped[Room] = relationship()

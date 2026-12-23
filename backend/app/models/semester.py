@@ -64,6 +64,7 @@ class Semester(Base):
     non_teaching_periods: Mapped[list["NonTeachingPeriod"]] = relationship(  # noqa: F821
         back_populates="semester", cascade="all, delete-orphan", order_by="NonTeachingPeriod.from_date"
     )
+    events: Mapped[list["Event"]] = relationship(back_populates="semester", cascade="all, delete-orphan")  # noqa: F821
 
     @property
     def started(self) -> bool:

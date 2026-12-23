@@ -5,7 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import Conflict, get_or_404
-from app.api.placements import PLACEMENT_DETAILS, placement_out
+from app.api.events import event_out
+from app.api.occupancy import events_between, final_placements, final_version
+from app.api.placements import placement_out
 from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart, WeekDayOut, WeekOut
 from app.dated import in_semester, non_teaching_label, week_occurrences, week_start
 from app.db import get_session
@@ -14,9 +16,6 @@ from app.models import (
     ChangeLog,
     ClassSession,
     Course,
-    Placement,
-    ScheduleStatus,
-    ScheduleVersion,
     Semester,
     Teacher,
     Term,
@@ -78,14 +77,7 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
         raise Conflict("Semestar nije pokrenut, pa raspored nema datume.")
 
     version = final_version(session, semester_id)
-    placements = []
-    if version is not None:
-        placements = session.scalars(
-            select(Placement)
-            .where(Placement.schedule_version_id == version.id)
-            .options(*PLACEMENT_DETAILS)
-            .order_by(Placement.day, Placement.start_slot, Placement.id)
-        ).all()
+    placements = final_placements(session, semester_id)
 
     grid = dict(
         days=semester.days,
@@ -114,20 +106,16 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
             ],
         ),
         placements=[placement_out(o.placement, o) for o in week_occurrences(semester, placements, monday)],
+        events=[
+            event_out(event)
+            for event in events_between(session, semester.id, monday, monday + datetime.timedelta(days=6))
+        ],
     )
-
-
-def final_version(session: Session, semester_id: int) -> ScheduleVersion | None:
-    return session.scalars(
-        select(ScheduleVersion).where(
-            ScheduleVersion.semester_id == semester_id, ScheduleVersion.status == ScheduleStatus.FINAL
-        )
-    ).first()
 
 
 def dated_data(semester: Semester) -> str:
     """Šta semestar ima vezano za datume, za poruku, ili prazno ako nema ništa."""
-    found = [("neradni periodi", len(semester.non_teaching_periods))]
+    found = [("neradni periodi", len(semester.non_teaching_periods)), ("događaji", len(semester.events))]
     return ", ".join(f"{name} ({number})" for name, number in found if number)
 
 

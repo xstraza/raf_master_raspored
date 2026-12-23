@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link } from "react-router";
 
-import type { Placement, Room, Schedule } from "../api";
+import type { Event, Placement, Room, Schedule } from "../api";
 import { colorKey, colorStyle } from "../colors";
 import { buildings, hour } from "../day";
 import { closedLabel, dayName, isClosed } from "../dayName";
@@ -10,6 +10,7 @@ import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomT
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
+import { eventTime } from "./Events";
 import { useScheduleLink } from "./WeekPicker";
 
 
@@ -193,6 +194,7 @@ export function DayGrid({
   filter,
   onSelectSlot,
   onMove,
+  onEventClick,
   onDragChange,
 }: {
   schedule: Schedule;
@@ -204,6 +206,8 @@ export function DayGrid({
   onSelectSlot: (slot: number | null) => void;
   /** Bez ovoga se časovi ne mogu prevlačiti. */
   onMove?: MoveInRoom;
+  /** Bez ovoga se događaj ne može otvoriti. */
+  onEventClick?: (event: Event) => void;
   /** Javlja kad čas počne i prestane da se drži, da bi kartice dana mogle da prime čas. */
   onDragChange?: (dragging: DragDays | null) => void;
 }) {
@@ -211,6 +215,7 @@ export function DayGrid({
   const slotsPerDay = schedule.slots_per_day;
   const slots = Array.from({ length: slotsPerDay }, (_, index) => index);
   const today = placements.filter((placement) => placement.day === day);
+  const eventsToday = schedule.events.filter((event) => event.day === day);
   const highlight = slot !== null && <div className="day-highlight" style={{ "--slot-index": slot } as CSSProperties} />;
   const tracks = useRef(new Map<number, HTMLDivElement>());
   const [drag, setDrag] = useState<DayDrag | null>(null);
@@ -329,6 +334,24 @@ export function DayGrid({
                       onGrab={onMove && grab}
                     />
                   ))}
+                {eventsToday
+                  .filter((event) => event.room.id === room.id)
+                  .map((event) => (
+                    <button
+                      key={`event-${event.id}`}
+                      type="button"
+                      className="bar event"
+                      style={{ gridColumn: `${event.start_slot + 1} / span ${event.duration_slots}` }}
+                      title={`${event.title} · ${eventTime(schedule, event)}`}
+                      disabled={!onEventClick}
+                      onClick={() => onEventClick?.(event)}
+                    >
+                      <span className="bar-text">
+                        <strong>{event.title}</strong>
+                        <span>{s.schedule.events.event}</span>
+                      </span>
+                    </button>
+                  ))}
                 {preview && preview.target.day === day && preview.target.roomId === room.id && (
                   <div
                     className={`day-preview ${preview.drop.kind === "move" ? (preview.drop.warning ? "warning" : "move") : "invalid"}`}
@@ -392,7 +415,7 @@ export function HourPanel({
   onClose: () => void;
 }) {
   const link = useScheduleLink();
-  const { shown, others, free, teachers, groups } = hour(placements, rooms, day, slot, filter);
+  const { shown, others, events, free, teachers, groups } = hour(placements, rooms, day, slot, filter, schedule.events);
   return (
     <aside className="hour-panel" aria-label={s.schedule.day.panel}>
       <div className="hour-panel-head">
@@ -405,6 +428,23 @@ export function HourPanel({
       </div>
       <p className="count">{s.schedule.day.stats(shown.length + others.length, teachers, groups)}</p>
       {shown.length === 0 && others.length === 0 && <p className="message">{s.schedule.day.noClasses}</p>}
+      {events.length > 0 && (
+        <>
+          <h3>{s.schedule.events.inHour(events.length)}</h3>
+          <ul className="hour-list">
+            {events.map((event) => (
+              <li key={event.id}>
+                <span className="swatch event" />
+                <span>
+                  <strong>{event.title}</strong>
+                  <br />
+                  <Link to={link("ucionica", event.room.id)}>{event.room.name}</Link> · {eventTime(schedule, event)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <ul className="hour-list">
         {shown.map((placement) => (
           <HourItem key={placement.id} placement={placement} />

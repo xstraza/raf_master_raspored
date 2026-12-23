@@ -11,6 +11,7 @@ const typical: Schedule = {
   version: { id: 1, name: "Raspored", status: "final" },
   week: null,
   placements: [],
+  events: [],
 };
 
 const firstWeek: Schedule = {
@@ -27,33 +28,33 @@ const firstWeek: Schedule = {
 };
 
 describe("dayName", () => {
-  it("u tipskoj nedelji je samo naziv dana", () => {
+  it("is only the name of the day in the typical week", () => {
     expect(dayName(typical, 2)).toBe("Sreda");
   });
 
-  it("u izabranoj nedelji nosi datum", () => {
+  it("carries the date in a chosen week", () => {
     expect(dayName(firstWeek, 0)).toBe("Ponedeljak 5. 10.");
     expect(dayName(firstWeek, 4)).toBe("Petak 9. 10.");
   });
 });
 
 describe("isClosed", () => {
-  it("u tipskoj nedelji nijedan dan nije zatvoren", () => {
+  it("no day is closed in the typical week", () => {
     expect(isClosed(typical, 0)).toBe(false);
   });
 
-  it("zatvoren je dan pre prvog dana nastave i dan u neradnom periodu", () => {
+  it("a day before the first teaching day and a day in a non-teaching period are closed", () => {
     expect([0, 1, 2, 3, 4].map((day) => isClosed(firstWeek, day))).toEqual([true, true, false, false, true]);
   });
 });
 
 describe("closedLabel", () => {
-  it("kaže zašto nema nastave", () => {
+  it("says why there are no classes", () => {
     expect(closedLabel(firstWeek, 0)).toBe("Van semestra");
     expect(closedLabel(firstWeek, 4)).toBe("Dan fakulteta");
   });
 
-  it("prazan je za dan sa nastavom i u tipskoj nedelji", () => {
+  it("is empty for a teaching day and in the typical week", () => {
     expect(closedLabel(firstWeek, 2)).toBeNull();
     expect(closedLabel(typical, 0)).toBeNull();
   });

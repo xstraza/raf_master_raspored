@@ -91,7 +91,7 @@ export function WeekView({
   /** Otvara dan sa spiskom tog sata. */
   onSelect: (day: number, slot: number) => void;
 }) {
-  const cells = weekCells(placements, schedule.days, schedule.slots_per_day, rooms, filter);
+  const cells = weekCells(placements, schedule.days, schedule.slots_per_day, rooms, filter, schedule.events);
   const { byDay, bySlot } = totals(cells);
   const filtered = isFiltered(filter);
   const start = (slot: number) => slotMinute(schedule, slot);

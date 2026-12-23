@@ -144,6 +144,19 @@ class ScheduleVersionOut(ApiModel):
     status: ScheduleStatus
 
 
+class EventOut(ApiModel):
+    """Događaj: jednokratno zauzeće učionice na određeni datum."""
+
+    id: int
+    title: str
+    date: datetime.date
+    # Dan u nedelji, 0 je ponedeljak. Izveden iz datuma.
+    day: int
+    start_slot: int
+    duration_slots: int
+    room: RoomRef
+
+
 class WeekDayOut(ApiModel):
     """Jedan radni dan izabrane nedelje."""
 
@@ -175,6 +188,8 @@ class ScheduleOut(ApiModel):
     version: ScheduleVersionOut | None
     week: WeekOut | None = None
     placements: list[PlacementOut]
+    # Događaji izabrane nedelje. U tipskoj nedelji ih nema.
+    events: list[EventOut] = []
 
 
 class AllocationOut(ApiModel):
@@ -315,3 +330,21 @@ class NonTeachingPeriodUpdate(BaseModel):
     from_date: datetime.date = None
     to_date: datetime.date = None
     label: text(255) = None
+
+
+class EventCreate(BaseModel):
+    """Da li je datum u semestru i da li događaj staje u dan, proverava se uz semestar."""
+
+    title: text(255)
+    date: datetime.date
+    start_slot: Annotated[int, Field(ge=0)]
+    duration_slots: Positive
+    room_id: int
+
+
+class EventUpdate(BaseModel):
+    title: text(255) = None
+    date: datetime.date = None
+    start_slot: Annotated[int, Field(ge=0)] = None
+    duration_slots: Positive = None
+    room_id: int = None

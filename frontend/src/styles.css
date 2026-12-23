@@ -1116,3 +1116,39 @@ main:has(.day-view) {
   width: auto;
   margin-bottom: 0.75rem;
 }
+
+/* Događaj: zauzeće učionice koje nije čas. */
+.bar.event,
+.block.event,
+.swatch.event {
+  border: 1px dashed #7a5a00;
+  background: #fff4cc;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+
+.bar.event,
+.block.event {
+  cursor: pointer;
+}
+
+.bar.event:disabled,
+.block.event:disabled {
+  cursor: default;
+}
+
+.events {
+  margin-top: 1rem;
+}
+
+.events summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.events table {
+  width: auto;
+  margin-bottom: 0.75rem;
+}

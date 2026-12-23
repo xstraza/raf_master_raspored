@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.errors import Conflict, get_or_404
+from app.api.occupancy import class_meets_event
 from app.api.schemas import NonTeachingPeriodCreate, NonTeachingPeriodOut, NonTeachingPeriodUpdate
 from app.db import get_session
 from app.models import ChangeLog, NonTeachingPeriod, Semester
@@ -24,6 +25,21 @@ def check(semester: Semester, from_date: datetime.date, to_date: datetime.date, 
     for other in semester.non_teaching_periods:
         if other.id != except_id and other.from_date <= to_date and from_date <= other.to_date:
             raise HTTPException(status_code=422, detail=f"Period se preklapa sa periodom „{other.label}”.")
+
+
+def days_of(period: NonTeachingPeriod) -> set[datetime.date]:
+    length = (period.to_date - period.from_date).days + 1
+    return {period.from_date + datetime.timedelta(days=offset) for offset in range(length)}
+
+
+def refuse_if_classes_return_onto_events(session: Session, semester: Semester, days: set[datetime.date]) -> None:
+    """Dani koji više nisu neradni ponovo imaju redovne časove. Poništava izmenu ako neki od njih zatekne događaj."""
+    session.flush()
+    session.expire(semester, ["non_teaching_periods"])
+    collision = class_meets_event(session, semester, sorted(days))
+    if collision is not None:
+        session.rollback()
+        raise Conflict(f"Period ne može da se skrati ni ukloni: {collision}. Prvo pomerite ili obrišite događaj.")
 
 
 def details(period: NonTeachingPeriod) -> dict:
@@ -78,8 +94,10 @@ def update_non_teaching_period(
     )
 
     before = details(period)
+    freed = days_of(period)
     for field, value in changes.items():
         setattr(period, field, value)
+    refuse_if_classes_return_onto_events(session, period.semester, freed - days_of(period))
     log(session, period, "update", {"from": before, "to": details(period)})
     session.commit()
     return period
@@ -88,6 +106,8 @@ def update_non_teaching_period(
 @router.delete("/non-teaching-periods/{period_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_non_teaching_period(period_id: int, session: Session = Depends(get_session)):
     period = get_or_404(session, NonTeachingPeriod, period_id, NOT_FOUND)
-    log(session, period, "delete", details(period))
+    semester, freed, before = period.semester, days_of(period), details(period)
     session.delete(period)
+    refuse_if_classes_return_onto_events(session, semester, freed)
+    session.add(ChangeLog(entity="non_teaching_period", entity_id=period_id, action="delete", details=before))
     session.commit()

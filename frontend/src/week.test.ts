@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { Room } from "./api";
-import { group, placement } from "./testing";
+import { event, group, placement } from "./testing";
 import {
+  eventRunsAt,
   intensity,
   matches,
   NO_FILTER,
@@ -152,5 +153,31 @@ describe("totals", () => {
     const other = placement([si2()], { day: 1, start: 1, duration: 1, roomId: 2 });
     const cells = weekCells([long, other], [0, 1], 3, [room(1), room(2)], NO_FILTER);
     expect(totals(cells)).toEqual({ byDay: [1, 1], bySlot: [1, 2, 0] });
+  });
+});
+
+describe("events in the week", () => {
+  it("an event runs from its first slot to its last, on its day only", () => {
+    const guest = event({ day: 1, start: 3, duration: 2 });
+    expect([2, 3, 4, 5].map((slot) => eventRunsAt(guest, 1, slot))).toEqual([false, true, true, false]);
+    expect(eventRunsAt(guest, 0, 3)).toBe(false);
+  });
+
+  it("counts a room taken by an event as occupied", () => {
+    const rooms = [room(1), room(2), room(3)];
+    const lecture = placement([rn1()], { day: 0, start: 0, duration: 2, roomId: 1 });
+    const cells = weekCells([lecture], [0], 3, rooms, NO_FILTER, [event({ day: 0, start: 1, duration: 2, roomId: 2 })]);
+    expect(cells[0].map((cell) => cell.occupied)).toEqual([1, 2, 1]);
+  });
+
+  it("does not count an event among the classes", () => {
+    const cells = weekCells([], [0], 2, [room(1)], NO_FILTER, [event({ roomId: 1 })]);
+    expect(cells[0].map((cell) => cell.shown)).toEqual([[], []]);
+    expect(cells[0].map((cell) => cell.occupied)).toEqual([1, 1]);
+  });
+
+  it("does not count an event in a room outside the building", () => {
+    const cells = weekCells([], [0], 1, [room(1), room(9, "online")], NO_FILTER, [event({ roomId: 9 })]);
+    expect(cells[0][0]).toMatchObject({ occupied: 0, total: 1 });
   });
 });
