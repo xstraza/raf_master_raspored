@@ -13,6 +13,7 @@ const links = [
   { to: "/dostupnost", label: s.nav.availability },
   { to: "/raspored", label: s.nav.schedule },
   { to: "/otkazani-casovi", label: s.nav.changes },
+  { to: "/dogadjaji", label: s.nav.events },
 ];
 
 export default function Layout() {

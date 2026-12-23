@@ -1260,19 +1260,13 @@ main:has(.day-view) {
   margin-right: auto;
 }
 
-.events {
-  margin-top: 1rem;
-}
-
-.events summary {
+/* Stranica događaja: ceo red otvara događaj u rasporedu. */
+.event-table tbody tr {
   cursor: pointer;
-  color: var(--muted);
-  font-size: 0.9rem;
 }
 
-.events table {
-  width: auto;
-  margin-bottom: 0.75rem;
+.event-table tbody tr:hover {
+  background: var(--surface);
 }
 
 /* Otkazivanje termina: dugme na času, vidljivo pod mišem. */

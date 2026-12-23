@@ -1,14 +1,15 @@
-import { useCallback, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { api, ApiError, type Event, type Placement, type Room, type Schedule } from "../api";
 import { landing, MARKED, marksOf, stateOf, type Marks } from "../availability";
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
-import { formatDay, mondayOf } from "../dates";
+import { addDays, formatDay, mondayOf } from "../dates";
 import { buildings } from "../day";
 import { trackDrag } from "../drag";
 import {
   draftOf,
+  EVENT_PARAM,
   eventDrop,
   firstFree,
   freeRange,
@@ -20,6 +21,7 @@ import {
   takenSlots,
   withDraft,
   type Edge,
+  weekEventsLink,
   type EventDraft,
 } from "../events";
 import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
@@ -31,7 +33,7 @@ import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, EventHandles, HourPanel, type DragDays, type MoveEvent, type MoveInRoom } from "./DayView";
 import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
-import { EVENT_ANCHOR, EventList, EventPopover, eventTime } from "./Events";
+import { EVENT_ANCHOR, EventPopover, eventTime } from "./Events";
 import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice } from "./Pending";
 import { SemesterBar } from "./SemesterBar";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
@@ -645,6 +647,17 @@ export default function SchedulePage() {
   // Događaj koji se unosi ili menja u oblačiću. Dok nije sačuvan, raspored ga crta iz ovih polja.
   const [eventDraft, setEventDraft] = useState<EventDraft | null>(null);
   const closeEvent = useCallback(() => setEventDraft(null), []);
+  // Veza sa stranice „Događaji” traži da se otvori oblačić jednog događaja. Otvara se kad se njegova nedelja učita.
+  const wantedEvent = params.get(EVENT_PARAM);
+  useEffect(() => {
+    if (wantedEvent === null || !schedule.data || schedule.loading) return;
+    const event = schedule.data.events.find((candidate) => String(candidate.id) === wantedEvent);
+    if (event) setEventDraft(draftOf(event));
+    const next = new URLSearchParams(params);
+    next.delete(EVENT_PARAM);
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantedEvent, schedule.data, schedule.loading]);
   // Događaj pomeren prevlačenjem, dok se raspored ponovo ne učita. Važi samo nad podacima nad kojima je pomeren.
   const [eventShift, setEventShift] = useState<{ base: Schedule; event: Event } | null>(null);
   // Događaj kakav je bio pre poslednjeg prevlačenja, za poništavanje.
@@ -878,13 +891,6 @@ export default function SchedulePage() {
   const openEvent = (event: Event) => {
     if (event.id === NEW_EVENT_ID || event.id === eventDraft?.id) return;
     setEventDraft(draftOf(event));
-    // Zbirni prikaz crta događaje samo u otvorenom danu.
-    if (view === "sve" && params.get("dan") !== String(event.day)) {
-      const next = new URLSearchParams(params);
-      next.set("dan", String(event.day));
-      next.delete("sat");
-      setParams(next);
-    }
   };
 
   /**
@@ -944,8 +950,11 @@ export default function SchedulePage() {
     schedule.reload();
   };
 
-  /** Otkazani termini, dijalozi i oblačić događaja. `listed` su događaji za spisak, ili ništa kad ga prikaz nema. */
-  const eventsPanel = (listed: Event[] | null) => {
+  /**
+   * Otkazani termini, dijalozi i oblačić događaja. `counted` su događaji nedelje koje prikaz
+   * crta i učionica na koju je sveden, za vezu ka stranici događaja. Ništa kad ih prikaz ne crta.
+   */
+  const eventsPanel = (counted: { events: Event[]; roomId: number | null } | null) => {
     const data = schedule.data!;
     if (data.week === null) return null;
     return (
@@ -977,7 +986,13 @@ export default function SchedulePage() {
             }}
           />
         )}
-        {listed && <EventList schedule={data} events={listed} onEdit={openEvent} onChange={schedule.reload} />}
+        {counted && (
+          <p className="message">
+            <Link to={weekEventsLink(data.week.start, addDays(data.week.start, 6), counted.roomId)}>
+              {(counted.roomId === null ? s.events.inWeek : s.events.inWeekRoom)(counted.events.length)}
+            </Link>
+          </p>
+        )}
         {eventDraft && (
           <EventPopover
             key={eventDraft.id ?? "new"}
@@ -1131,7 +1146,7 @@ export default function SchedulePage() {
             )}
           </div>
         )}
-        {eventsPanel(savedEvents)}
+        {eventsPanel({ events: savedEvents, roomId: null })}
       </>
     );
   }
@@ -1230,7 +1245,11 @@ export default function SchedulePage() {
             : undefined
         }
       />
-      {eventsPanel(mode === "ucionica" ? savedEvents.filter((event) => event.room.id === selectedId) : null)}
+      {eventsPanel(
+        mode === "ucionica"
+          ? { events: savedEvents.filter((event) => event.room.id === selectedId), roomId: selectedId }
+          : null,
+      )}
       {roomChoice && (
         <FormDialog title={s.schedule.chooseRoom} onSave={moveToChosenRoom} onClose={() => setRoomChoice(null)}>
           <p className="wide">{s.schedule.roomTaken(roomChoice.placement.course.name, roomChoice.placement.room.name)}</p>

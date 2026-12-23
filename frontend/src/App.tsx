@@ -5,6 +5,7 @@ import AllocationsPage from "./pages/AllocationsPage";
 import AvailabilityPage from "./pages/AvailabilityPage";
 import ChangesPage from "./pages/ChangesPage";
 import CoursesPage from "./pages/CoursesPage";
+import EventsPage from "./pages/EventsPage";
 import GroupsPage from "./pages/GroupsPage";
 import HomePage from "./pages/HomePage";
 import ProgramsPage from "./pages/ProgramsPage";
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="dostupnost" element={<AvailabilityPage />} />
           <Route path="raspored" element={<SchedulePage />} />
           <Route path="otkazani-casovi" element={<ChangesPage />} />
+          <Route path="dogadjaji" element={<EventsPage />} />
           <Route path="*" element={<HomePage />} />
         </Route>
       </Routes>

@@ -1,5 +1,6 @@
 /** Unos i izmena događaja u rasporedu: nesačuvan događaj, zauzetost učionica i slobodni termini. */
 import type { Event, EventInput, Room, Schedule } from "./api";
+import { mondayOf } from "./dates";
 
 /** Događaj koji se unosi ili menja, pre čuvanja. Nov događaj još nema id. */
 export type EventDraft = EventInput & { id: number | null };
@@ -182,4 +183,29 @@ export function resizeSpan(
   }
   const start = Math.max(range.from, Math.min(boundary, end - 1));
   return { start_slot: start, duration_slots: end - start };
+}
+
+/** Filteri stranice „Događaji”. Prazno znači bez tog filtera. Datumi su uključeni u opseg. */
+export type EventFilter = { from: string | null; to: string | null; roomId: number | null };
+
+export function filterEvents(events: Event[], filter: EventFilter): Event[] {
+  return events.filter(
+    (event) =>
+      (filter.from === null || event.date >= filter.from) &&
+      (filter.to === null || event.date <= filter.to) &&
+      (filter.roomId === null || event.room.id === filter.roomId),
+  );
+}
+
+/** Parametar adrese rasporeda sa događajem čiji oblačić treba otvoriti. */
+export const EVENT_PARAM = "dogadjaj";
+
+/** Adresa zbirnog prikaza dana u kom je događaj, sa otvorenim oblačićem tog događaja. */
+export function eventLink(event: Pick<Event, "id" | "date" | "day">): string {
+  return `/raspored?po=sve&nedelja=${mondayOf(event.date)}&dan=${event.day}&${EVENT_PARAM}=${event.id}`;
+}
+
+/** Adresa stranice „Događaji” sa događajima jedne nedelje, po želji samo u jednoj učionici. */
+export function weekEventsLink(monday: string, sunday: string, roomId: number | null = null): string {
+  return `/dogadjaji?od=${monday}&do=${sunday}${roomId === null ? "" : `&ucionica=${roomId}`}`;
 }
