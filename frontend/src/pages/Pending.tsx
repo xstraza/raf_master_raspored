@@ -7,7 +7,7 @@ import { s } from "../strings";
 import { clock, slotMinute } from "../time";
 
 /** Kad termin počinje i kad se završava. Kraj je na pun sat. */
-function timeOf(schedule: Schedule, placement: Placement): string {
+export function timeOf(schedule: Schedule, placement: Placement): string {
   const end = slotMinute(schedule, placement.start_slot + placement.duration_slots);
   return `${clock(slotMinute(schedule, placement.start_slot))}–${clock(end - (end % 60))}`;
 }

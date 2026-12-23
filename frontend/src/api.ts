@@ -119,7 +119,17 @@ export type NonTeachingPeriod = { id: number; semester_id: number; from_date: st
 export type NonTeachingPeriodInput = Omit<NonTeachingPeriod, "id" | "semester_id">;
 
 /** Izmena termina: otkazan termin časa, sa prvobitnim datumom, slotom i učionicom. */
-export type OccurrenceChange = { id: number; reason: string | null; original: Placement; makeup: Placement | null };
+/** Čeka nadoknadu, nadoknada je zakazana, nadoknada je prošla, ili je neće biti. */
+export type ChangeStatus = "pending" | "scheduled" | "made_up" | "no_makeup";
+
+export type OccurrenceChange = {
+  id: number;
+  reason: string | null;
+  original: Placement;
+  makeup: Placement | null;
+  no_makeup: boolean;
+  status: ChangeStatus;
+};
 
 /** Kada i gde se otkazan termin nadoknađuje. */
 export type Makeup = { date: string; start_slot: number; room_id: number };
@@ -246,6 +256,9 @@ export const api = {
     send<OccurrenceChange>("PUT", `/api/occurrence-changes/${changeId}/makeup`, makeup),
   removeMakeup: (changeId: number) => send<OccurrenceChange>("DELETE", `/api/occurrence-changes/${changeId}/makeup`),
   restoreOccurrence: (id: number) => remove(`/api/occurrence-changes/${id}`),
+  occurrenceChanges: (semesterId: number) => get<OccurrenceChange[]>(`/api/semesters/${semesterId}/occurrence-changes`),
+  setNoMakeup: (changeId: number, no_makeup: boolean) =>
+    patch<OccurrenceChange>(`/api/occurrence-changes/${changeId}`, { no_makeup }),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 

@@ -2,7 +2,7 @@
 
 import datetime
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -66,6 +66,7 @@ class OccurrenceChange(Base):
             name="makeup_is_whole",
         ),
         CheckConstraint("new_start_slot >= 0", name="new_start_slot_non_negative"),
+        CheckConstraint("NOT no_makeup OR new_date IS NULL", name="no_makeup_has_no_makeup"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -77,6 +78,8 @@ class OccurrenceChange(Base):
     new_date: Mapped[datetime.date | None]
     new_start_slot: Mapped[int | None]
     new_room_id: Mapped[int | None] = mapped_column(ForeignKey("rooms.id"))
+    # Izričito označeno da se čas neće nadoknaditi.
+    no_makeup: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
 
     class_session: Mapped[ClassSession] = relationship()
     new_room: Mapped[Room | None] = relationship()

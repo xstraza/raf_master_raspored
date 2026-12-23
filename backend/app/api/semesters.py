@@ -112,7 +112,9 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
             event_out(event)
             for event in events_between(session, semester.id, monday, monday + datetime.timedelta(days=6))
         ],
-        pending=[change_out(dated, change) for change in dated.changes if change.new_date is None],
+        pending=[
+            change_out(dated, change) for change in dated.changes if change.new_date is None and not change.no_makeup
+        ],
     )
 
 

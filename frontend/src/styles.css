@@ -1237,3 +1237,25 @@ main:has(.day-view) {
 .tray-item.dragged {
   opacity: 0.5;
 }
+
+/* Stanje izmene termina na stranici otkazanih časova. */
+.status {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  background: #eef0f4;
+}
+
+.status.pending {
+  background: #fdecc8;
+}
+
+.status.scheduled {
+  background: #dbe7fb;
+}
+
+.status.made_up {
+  background: #d9f0dd;
+}
