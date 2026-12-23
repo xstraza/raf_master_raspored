@@ -499,3 +499,34 @@ class AvailabilityOverviewOut(BaseModel):
     slots_per_day: int
     slot_minutes: int
     teachers: list[TeacherAvailabilityOut]
+
+
+class ViolationOut(ApiModel):
+    constraint_id: int
+    placement_id: int
+    class_session_id: int
+    teacher_id: int
+    # Vrsta prozora koja je prekršena: unavailable, avoid ili prefer.
+    kind: str
+    is_hard: bool
+    # Prioritet mekog ograničenja. Tvrdo ga nema.
+    priority: int | None
+    # Koliko slotova časa krši ograničenje.
+    slots: int
+    penalty: int
+
+
+class TeacherScoreOut(BaseModel):
+    teacher_id: int
+    score: int
+    hard_violations: int
+
+
+class EvaluationOut(BaseModel):
+    """Ocena verzije rasporeda. Manja je bolja, a tvrdi prekršaji se broje posebno."""
+
+    score: int
+    hard_violations: int
+    violations: list[ViolationOut]
+    # Samo nastavnici koji imaju bar jedan prekršaj.
+    teachers: list[TeacherScoreOut]

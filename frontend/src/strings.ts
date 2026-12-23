@@ -191,6 +191,16 @@ export const s = {
       `${version} · ${semester} · Časova nedeljno: ${sessions}`,
     weekSummary: (version: string, semester: string, sessions: number) =>
       `${version} · ${semester} · Časova ove nedelje: ${sessions}`,
+    availability: {
+      score: (score: number, hard: number) =>
+        `Dostupnost nastavnika: kazna ${score} · časova u terminu „ne može”: ${hard}`,
+      teacherScore: (score: number, hard: number) =>
+        `Ovaj nastavnik: kazna ${score} · časova u terminu „ne može”: ${hard}`,
+      legend: "Dostupnost nastavnika",
+      unavailable: "Nastavnik ne može",
+      movedIntoUnavailable: (course: string, teacher: string) =>
+        `Čas „${course}” je pomeren u termin u kom ${teacher} ne može.`,
+    },
     dragHint: "Čas se pomera prevlačenjem. Dok se čas drži, sivo su prikazani časovi istog nastavnika ili istih grupa iz drugih rasporeda. Ako je učionica zauzeta, bira se druga. Izmena se odmah čuva u ovoj verziji.",
     undo: (course: string) => `Poništi poslednje pomeranje (${course})`,
     moveError: "Čas nije mogao da se pomeri.",

@@ -94,3 +94,20 @@ export function inputOf(
     no_restrictions: rest.no_restrictions && marks.size === 0,
   };
 }
+
+/** Koliko slotova časa pada u koje stanje. `prefer` su slotovi van željenih ćelija nastavnika koji ih ima. */
+export type Landing = { unavailable: number; avoid: number; prefer: number };
+
+/** Gde bi čas pao u mreži svog nastavnika, isto kako to računa evaluator na serveru. */
+export function landing(marks: Marks | undefined, day: number, startSlot: number, durationSlots: number): Landing {
+  const found = { unavailable: 0, avoid: 0, prefer: 0 };
+  if (!marks) return found;
+  const wishes = [...marks.values()].includes("prefer");
+  for (let slot = startSlot; slot < startSlot + durationSlots; slot++) {
+    const state = stateOf(marks, day, slot);
+    if (state === "unavailable") found.unavailable++;
+    if (state === "avoid") found.avoid++;
+    if (state === "free" && wishes) found.prefer++;
+  }
+  return found;
+}

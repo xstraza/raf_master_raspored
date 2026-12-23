@@ -1,6 +1,17 @@
 import { describe, expect, test } from "vitest";
 
-import { cellsOf, inputOf, invert, marksOf, paintDay, paintRect, paintSlot, stateOf, statusOf } from "./availability";
+import {
+  cellsOf,
+  inputOf,
+  invert,
+  landing,
+  marksOf,
+  paintDay,
+  paintRect,
+  paintSlot,
+  stateOf,
+  statusOf,
+} from "./availability";
 
 const grid = { days: [0, 1, 2, 3, 4], slots_per_day: 4 };
 const empty = marksOf({ unavailable: [], avoid: [], prefer: [] });
@@ -105,5 +116,28 @@ describe("mreža dostupnosti", () => {
       no_restrictions: false,
     });
     expect(inputOf(empty, rest).no_restrictions).toBe(true);
+  });
+});
+
+describe("čas u mreži nastavnika", () => {
+  const marks = marksOf({ unavailable: [[0, 0]], avoid: [[0, 1]], prefer: [[2, 2]] });
+
+  test("svaki slot se računa prema ćeliji u koju pada", () => {
+    expect(landing(marks, 0, 0, 3)).toEqual({ unavailable: 1, avoid: 1, prefer: 1 });
+  });
+
+  test("čas u željenoj ćeliji ništa ne krši", () => {
+    expect(landing(marks, 2, 2, 1)).toEqual({ unavailable: 0, avoid: 0, prefer: 0 });
+  });
+
+  test("slobodna ćelija se računa samo kad nastavnik ima željene ćelije", () => {
+    const withoutWishes = marksOf({ unavailable: [[0, 0]], avoid: [], prefer: [] });
+
+    expect(landing(withoutWishes, 1, 0, 2)).toEqual({ unavailable: 0, avoid: 0, prefer: 0 });
+    expect(landing(marks, 1, 0, 2)).toEqual({ unavailable: 0, avoid: 0, prefer: 2 });
+  });
+
+  test("nastavnik bez unosa nema prekršaje", () => {
+    expect(landing(undefined, 0, 0, 3)).toEqual({ unavailable: 0, avoid: 0, prefer: 0 });
   });
 });
