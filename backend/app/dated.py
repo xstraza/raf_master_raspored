@@ -7,7 +7,7 @@ verzije i onoga što od nje odstupa.
 import datetime
 from dataclasses import dataclass, field
 
-from app.models import OccurrenceChange, Placement, Room, Semester
+from app.models import OccurrenceChange, Placement, PlacementChange, Room, Semester
 
 
 def week_start(day: datetime.date) -> datetime.date:
@@ -70,6 +70,19 @@ class Calendar:
     semester: Semester
     placements: list[Placement]
     changes: list[OccurrenceChange] = field(default_factory=list)
+    # Trajna pomeranja svih časova semestra.
+    moves: list[PlacementChange] = field(default_factory=list)
+
+    def move_for(self, class_session_id: int, monday: datetime.date) -> PlacementChange | None:
+        """Trajno pomeranje koje za čas važi u nedelji: poslednje koje je do tada počelo."""
+        started = [m for m in self.moves if m.class_session_id == class_session_id and m.week_start <= monday]
+        return max(started, key=lambda move: move.week_start, default=None)
+
+    def weeks_from(self, monday: datetime.date) -> list[datetime.date]:
+        """Ponedeljci nastavnih nedelja od date do poslednje u semestru."""
+        first = max(monday, week_start(self.semester.start_date))
+        count = (self.semester.end_date - first).days // 7 + 1
+        return [first + datetime.timedelta(weeks=index) for index in range(max(count, 0))]
 
     def change_for(self, class_session_id: int, monday: datetime.date) -> OccurrenceChange | None:
         """Izmena termina časa u nedelji koja počinje datim ponedeljkom."""
@@ -80,10 +93,11 @@ class Calendar:
 
     def regular(self, placement: Placement, monday: datetime.date) -> Occurrence | None:
         """Redovan termin časa u nedelji, bez izmena termina, ili ništa ako tada nema nastave."""
-        day = monday + datetime.timedelta(days=placement.day)
+        slot = self.move_for(placement.class_session_id, monday) or placement
+        day = monday + datetime.timedelta(days=slot.day)
         if not teaches_on(self.semester, day):
             return None
-        return Occurrence(placement=placement, date=day, start_slot=placement.start_slot, room=placement.room)
+        return Occurrence(placement=placement, date=day, start_slot=slot.start_slot, room=slot.room)
 
     def in_week(self, placement: Placement, monday: datetime.date) -> Occurrence | None:
         """Šta važi za čas u nedelji: redovan termin, ili ništa ako ga nema ili je otkazan."""

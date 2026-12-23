@@ -196,6 +196,24 @@ class WeekOut(ApiModel):
     days: list[WeekDayOut]
 
 
+class PlacementChangeOut(ApiModel):
+    """Trajno pomeranje: od nedelje `week_start` čas je u danu, slotu i učionici iz `placement`."""
+
+    id: int
+    week_start: datetime.date
+    # Čas na novom mestu, sa datumom u prvoj nedelji u kojoj pomeranje važi.
+    placement: PlacementOut
+
+
+class PlacementChangeCreate(BaseModel):
+    class_session_id: int
+    # Bilo koji dan nedelje od koje pomeranje važi.
+    date: datetime.date
+    day: Annotated[int, Field(ge=0, le=6)]
+    start_slot: Annotated[int, Field(ge=0)]
+    room_id: int
+
+
 class ScheduleOut(ApiModel):
     """Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje.
 
@@ -213,6 +231,8 @@ class ScheduleOut(ApiModel):
     events: list[EventOut] = []
     # Otkazani termini semestra koji još nemaju nadoknadu, iz svih nedelja.
     pending: list[OccurrenceChangeOut] = []
+    # Trajna pomeranja semestra.
+    permanent: list[PlacementChangeOut] = []
 
 
 class AllocationOut(ApiModel):

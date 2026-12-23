@@ -131,6 +131,18 @@ export type OccurrenceChange = {
   status: ChangeStatus;
 };
 
+/** Trajno pomeranje: od nedelje `week_start` čas je tamo gde ga `placement` prikazuje, sa datumom u toj nedelji. */
+export type PlacementChange = { id: number; week_start: string; placement: Placement };
+
+export type PlacementChangeInput = {
+  class_session_id: number;
+  /** Bilo koji dan nedelje od koje pomeranje važi. */
+  date: string;
+  day: number;
+  start_slot: number;
+  room_id: number;
+};
+
 /** Kada i gde se otkazan termin nadoknađuje. */
 export type Makeup = { date: string; start_slot: number; room_id: number };
 
@@ -165,6 +177,8 @@ export type Schedule = {
   events: Event[];
   /** Otkazani termini semestra koji još nemaju nadoknadu, iz svih nedelja. */
   pending: OccurrenceChange[];
+  /** Trajna pomeranja semestra. */
+  permanent: PlacementChange[];
 };
 
 export type Health = { status: string; database: string };
@@ -256,6 +270,9 @@ export const api = {
     send<OccurrenceChange>("PUT", `/api/occurrence-changes/${changeId}/makeup`, makeup),
   removeMakeup: (changeId: number) => send<OccurrenceChange>("DELETE", `/api/occurrence-changes/${changeId}/makeup`),
   restoreOccurrence: (id: number) => remove(`/api/occurrence-changes/${id}`),
+  movePermanently: (semesterId: number, input: PlacementChangeInput) =>
+    post<PlacementChange>(`/api/semesters/${semesterId}/placement-changes`, input),
+  deletePlacementChange: (id: number) => remove(`/api/placement-changes/${id}`),
   occurrenceChanges: (semesterId: number) => get<OccurrenceChange[]>(`/api/semesters/${semesterId}/occurrence-changes`),
   setNoMakeup: (changeId: number, no_makeup: boolean) =>
     patch<OccurrenceChange>(`/api/occurrence-changes/${changeId}`, { no_makeup }),

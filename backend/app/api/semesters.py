@@ -6,8 +6,16 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import Conflict, get_or_404
 from app.api.events import event_out
-from app.api.occupancy import calendar, events_between, final_placements, final_version, occurrence_changes
+from app.api.occupancy import (
+    calendar,
+    events_between,
+    final_placements,
+    final_version,
+    occurrence_changes,
+    placement_changes,
+)
 from app.api.occurrence_changes import change_out
+from app.api.placement_changes import move_out
 from app.api.placements import placement_out
 from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart, WeekDayOut, WeekOut
 from app.dated import in_semester, non_teaching_label, week_start
@@ -115,6 +123,7 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
         pending=[
             change_out(dated, change) for change in dated.changes if change.new_date is None and not change.no_makeup
         ],
+        permanent=[move_out(dated, move) for move in dated.moves],
     )
 
 
@@ -124,6 +133,7 @@ def dated_data(session: Session, semester: Semester) -> str:
         ("neradni periodi", len(semester.non_teaching_periods)),
         ("događaji", len(semester.events)),
         ("izmene termina", len(occurrence_changes(session, semester.id))),
+        ("trajna pomeranja", len(placement_changes(session, semester.id))),
     ]
     return ", ".join(f"{name} ({number})" for name, number in found if number)
 

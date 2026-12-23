@@ -1,6 +1,6 @@
 """Modeli baze. Nazivi prate rečnik iz docs/specifikacija.md."""
 
-from app.models.dated import Event, NonTeachingPeriod, OccurrenceChange
+from app.models.dated import Event, NonTeachingPeriod, OccurrenceChange, PlacementChange
 from app.models.master import Course, Room, StudyProgram, Teacher, TeacherTitle, User
 from app.models.schedule import (
     ChangeLog,
@@ -36,6 +36,7 @@ __all__ = [
     "NonTeachingPeriod",
     "OccurrenceChange",
     "Placement",
+    "PlacementChange",
     "Room",
     "ScheduleOrigin",
     "ScheduleStatus",
