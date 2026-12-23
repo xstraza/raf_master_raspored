@@ -8,12 +8,15 @@ Ovaj dokument je formalni opis projekta. Opisuje šta sistem radi, od kojih delo
 
 Sistem je veb aplikacija kojom zaposleni na fakultetu prave nedeljni raspored nastave za jedan semestar. Svakom času se dodeljuje termin i učionica tako da nijedno tvrdo ograničenje nije prekršeno, a meka ograničenja su ispunjena koliko je moguće. Korisnik raspored može ručno da doradi i da ga izveze.
 
+Raspored koji se pravi je jedna tipska nedelja. Kad je prihvaćen, semestar se pokreće: dobija datume, i tipska nedelja se ponavlja od prvog do poslednjeg dana nastave. Od tada se u sistemu vodi i ono što od tipske nedelje odstupa: neradni dani, događaji u učionicama, otkazani i nadoknađeni časovi i trajna pomeranja.
+
 Šta sistem ne pokriva:
 
-- Raspored je jedna tipska nedelja koja se ponavlja ceo semestar. Nema kalendara po datumima.
 - Nema nastave svake druge nedelje.
-- Kolokvijumske nedelje i praznici su van sistema. U kolokvijumskoj nedelji nema nastave, a propušten dan se nadoknađuje subotom po rasporedu tog dana.
-- Raspored ispita nije deo sistema.
+- Raspored kolokvijuma i raspored ispita nisu deo sistema. Kolokvijumska nedelja se unosi samo kao neradni period.
+- Dan koji se nadoknađuje subotom po rasporedu drugog dana se ne vodi. Zamena dana je ostavljena za kasnije.
+- Zauzeća učionica van nastavnih nedelja, na primer u ispitnom roku, se ne vode.
+- Sistem ne obaveštava studente ni nastavnike o izmenama.
 
 ## 2. Rečnik
 
@@ -35,18 +38,27 @@ Isti pojam se svuda zove isto: u ovom dokumentu, na dijagramima, u zadacima na t
 | Ograničenje | `Constraint` | Pravilo koje raspored treba da poštuje, tvrdo ili meko. |
 | Verzija rasporeda | `ScheduleVersion` | Jedan kompletan predlog rasporeda za semestar. |
 | Smeštaj | `Placement` | Dodela časa u verziji rasporeda: dan, početni slot i učionica. |
+| Tipska nedelja | | Konačna verzija rasporeda, bez datuma. Ponavlja se svake nastavne nedelje. |
+| Pokrenut semestar | | Semestar koji ima prvi i poslednji dan nastave i čija konačna verzija važi po datumima. |
+| Nastavna nedelja | | Nedelja od ponedeljka do nedelje u kojoj je bar jedan dan nastave pokrenutog semestra. |
+| Termin časa | | Jedno održavanje časa, na određeni datum. |
+| Neradni period | `NonTeachingPeriod` | Opseg datuma u kom se tipska nedelja ne izvodi, na primer praznik ili kolokvijumska nedelja. |
+| Događaj | `Event` | Jednokratno zauzeće učionice na određeni datum, na primer gostujuće predavanje. |
+| Izmena termina | `OccurrenceChange` | Jedan termin časa je otkazan, sa opcionom nadoknadom na drugi datum. |
+| Trajno pomeranje | `PlacementChange` | Čas je od nekog datuma u drugom terminu ili učionici. |
 | Pokretanje generisanja | `GenerationRun` | Jedan zahtev generatoru i njegov ishod. |
 | Evaluator | `evaluator` | Deo sistema koji za dati raspored računa prekršena ograničenja i ocenu. |
 | Generator | `generator` | Deo sistema koji časovima dodeljuje termine i učionice. |
 
 ## 3. Korisnici
 
-- Postoje dve uloge. Administratori prave raspored i svi imaju ista prava. Više ih je da posao ne bi zavisio od jedne osobe. Čitaoci vide samo konačni raspored tekućeg semestra.
+- Postoje dve uloge. Administratori prave raspored i svi imaju ista prava. Više ih je da posao ne bi zavisio od jedne osobe. Čitaoci vide samo konačni raspored tekućeg semestra, po nedeljama i datumima, sa događajima i izmenama termina.
 - Prijava je fakultetskim Google nalogom. U sistemu nema lozinki. Sesija je u kolačiću koji skripte na stranici ne mogu da pročitaju.
 - Nema registracije. Prvog administratora pravi komanda pri instalaciji, a ostale unosi postojeći administrator po imejlu. Svaki drugi nalog sa domena fakulteta pri prvoj prijavi postaje čitalac.
 - Bez prijave se ne vidi ništa. Nastavnici i studenti se prijavljuju kao čitaoci ili raspored dobijaju kao izvezen fajl.
 - Prijava i uloge se uvode poslednje. Do tada sistem radi samo na lokalnom računaru. Obrazloženje i redosled su u [bezbednosnoj proceni](bezbednost.md).
-- Sistem beleži ko je i kada napravio izmenu, najmanje za verzije rasporeda, ručna pomeranja i uvoze.
+- Izmene u rasporedu po datumima unose samo administratori. Nastavnik koji otkazuje čas javlja se administratoru. Zahtev nastavnika koji administrator odobrava dolazi kasnije, ako bude potreban.
+- Sistem beleži ko je i kada napravio izmenu, najmanje za verzije rasporeda, ručna pomeranja, uvoze i sve izmene u rasporedu po datumima.
 
 ## 4. Funkcionalni zahtevi
 
@@ -60,6 +72,7 @@ Oznaka „prvi korak” stoji uz ono što ulazi u prvu isporuku.
 - Fajl sadrži predmete svih osam semestara. Uvoz pravi zimski semestar (neparni semestri studija) i letnji semestar (parni) jedne školske godine. *Prvi korak.*
 - Nedoslednosti u fajlu prijavljuju se kao upozorenja i ne prekidaju uvoz. Primer: broj dodeljenih termina vežbi razlikuje se od broja navedenog na predmetu. *Prvi korak.*
 - Svaki novi uvoz briše postojeće podatke i puni bazu iznova. Ponašanje pri ponovnom uvozu u bazu koja se koristi je otvoreno pitanje.
+- Dok je neki semestar pokrenut, uvoz se odbija, jer bi obrisao događaje i izmene termina, koji ne postoje ni u jednom fajlu. Komanda to preskače samo uz `--force`.
 - Vrednost „ponovci” u polju studijskog programa nije studijski program. Ponovci su studenti koji predmet nisu položili i slušaju ga ponovo naredne godine. Uvoz za takav predmet ne pravi studijski program, a ponovci se u sistemu vode kao grupa studenata.
 - Imena nastavnika su u fajlu velikim slovima. Uvoz ih upisuje sa velikim početnim slovom.
 - Fajl sa greškama se ne uvozi i postojeći podaci ostaju netaknuti. Greške su: nepoznat tip nastave ili zvanje, različiti podaci za istog nastavnika ili predmet, raspodela bez termina, čas koji ne bi trajao 1 do 4 slota.
@@ -117,18 +130,74 @@ Početni katalog:
 - U zbirnom prikazu raspored se filtrira po studijskom programu i godini. Časovi koji ne odgovaraju filteru su prigušeni, ali se ne kriju, jer i dalje zauzimaju učionicu.
 - U prikazu dana čas se prevlačenjem pomera u drugi sat i drugu učionicu odjednom, a zadržavanjem nad karticom dana u drugi dan. Zauzet nastavnik, grupa ili učionica se odbija. Učionica drugog tipa je samo upozorenje.
 - U svim prikazima boja časa kaže čiji je: nijansa je studijski program, a svetlina godina. Čas više programa ili godina je prugast. Ponovci se pri tome ne računaju, osim kad na času nema drugih grupa; tada boju određuju program i semestar predmeta. Predavanja imaju debelu levu ivicu.
-- Korisnik može ručno da pomeri čas u drugi termin ili učionicu. Pomeranje se nikad ne blokira.
+- Korisnik može ručno da pomeri čas u drugi termin ili učionicu. Kad postoji evaluator, pomeranje u tipskoj nedelji se ne blokira, nego se prekršena ograničenja prikazuju. Do tada se zauzet termin odbija. U rasporedu po datumima preklapanje se uvek odbija (odeljak 4.8).
 - Čas se pomera prevlačenjem u prikazu po grupi i po nastavniku. Termin u kom je nastavnik ili neka grupa časa već zauzeta se odbija. Ako je u novom terminu zauzeta samo učionica, korisnik bira jednu od slobodnih učionica. Pomeranje se odmah čuva i može da se poništi. *Prvi korak, dok ne postoji evaluator.*
 - Svako ručno pomeranje se upisuje u evidenciju izmena sa starim i novim terminom i učionicom.
 - Posle svakog pomeranja sistem odmah prikazuje prekršena tvrda ograničenja kao greške na času i u spisku za celu verziju, a meka kao promenu ukupne ocene.
 - Dok korisnik drži čas, mreža pokazuje koji termini su slobodni, a koji bi napravili konflikt.
 - Korisnik može da zaključa smeštaj.
 - Verzija sa prekršenim tvrdim ograničenjem ne može da se označi kao konačna.
+- Sve ovo važi za tipsku nedelju, dok semestar nije pokrenut. Posle pokretanja se konačna verzija ne menja, a pomeranja idu kroz izmene termina i trajna pomeranja (odeljak 4.8).
 
 ### 4.7 Izvoz
 
 - Izvoz verzije rasporeda u PDF i Excel, po grupi, nastavniku i učionici.
 - Izvoz verzije sa prekršenim tvrdim ograničenjima nosi vidljivo upozorenje.
+- Izvozi se tipska nedelja. Izvoz određene nedelje sa datumima nije predviđen.
+
+### 4.8 Raspored po datumima
+
+Tipska nedelja ostaje izvor istine. Smeštaji i ugovor generatora se ne menjaju. Sve što sledi je sloj preko konačne verzije.
+
+**Pokretanje semestra**
+
+- Administrator pokreće semestar koji ima konačnu verziju i unosi prvi i poslednji dan nastave.
+- Pokretanje je korak u jednom smeru. Dok je semestar pokrenut, konačna verzija ne može da se vrati u nacrt, obriše ni zameni drugom, a njeni smeštaji se ne menjaju kao tipska nedelja. Generisanje i nacrti i dalje rade, ali nacrt ne može da postane konačna verzija.
+- Pokretanje se poništava samo dok semestar nema događaje, izmene termina ni trajna pomeranja.
+
+**Neradni periodi**
+
+- Administrator unosi neradne periode semestra: prvi dan, poslednji dan i naziv. U tim danima nema redovnih časova.
+- Period je u opsegu datuma semestra. Periodi istog semestra se ne preklapaju.
+
+**Događaji**
+
+- Događaj ima naziv, datum, početni slot, trajanje u slotovima i tačno jednu učionicu. Ono što traži dve učionice unosi se kao dva događaja.
+- Događaj zauzima samo učionicu. Ne zauzima nastavnike ni grupe.
+- Vreme je u mreži termina semestra. Trajanje nije ograničeno na 4 slota, ali događaj mora da stane u dan.
+- Datum je u opsegu pokrenutog semestra. Neradni dani su dozvoljeni.
+- Naziv događaja vide svi korisnici.
+
+**Izmene termina**
+
+- Administrator otkazuje jedan termin časa i može da upiše razlog. Čas se te nedelje ne održava, a učionica je slobodna.
+- Otkazan termin se nadoknađuje na drugi datum, slot i učionicu. Trajanje, nastavnik i grupe su od časa. Nadoknada ne mora da se zakaže odmah.
+- Izmena termina je jedan zapis po času i nastavnoj nedelji. Nadoknada je uvek vezana za termin koji zamenjuje, pa se ne deli na više delova i ne postoji bez otkazanog termina.
+- Pomeranje termina unutar iste nedelje je otkazivanje i nadoknada u jednom koraku.
+- Termin se može označiti kao „bez nadoknade”.
+
+**Trajna pomeranja**
+
+- Trajno pomeranje je pravilo: od datuma X čas je u zadatom danu, početnom slotu i učionici. Ranije nedelje ostaju kako su bile.
+- Čas može da ima više pravila. Na svaki datum važi poslednje pravilo koje je počelo, a ako ga nema, smeštaj iz konačne verzije.
+- Izmene termina koje čas već ima u kasnijim nedeljama ostaju.
+- Kad korisnik prevuče termin, bira da li pomera samo taj termin ili taj i sve naredne.
+
+**Preklapanje**
+
+- Preklapanje se uvek odbija: za događaj, nadoknadu i trajno pomeranje. Ništa se ne čuva dok preklapanje postoji.
+- Za učionicu se računaju redovni časovi koji se tog datuma održavaju, nadoknade i događaji. Za nastavnika i grupe se računaju redovni časovi i nadoknade.
+- Redovan čas se računa na datum samo ako se tada zaista održava: dan nije neradan, a termin nije otkazan ni pomeren.
+- Da bi događaj zauzeo mesto redovnog časa, taj termin se prvo otkazuje ili pomera.
+- Trajno pomeranje se proverava za svaku preostalu nastavnu nedelju. Poruka navodi datume na kojima se preklapa.
+- Datumi u prošlosti su dozvoljeni, jer se otkazivanje često unosi naknadno.
+
+**Prikazi**
+
+- Kad je semestar pokrenut, prikazi po grupi, nastavniku i učionici i zbirni prikaz pokazuju izabranu nedelju sa datumima: redovne časove koji se te nedelje održavaju, nadoknade, događaje i neradne dane. Otvaraju se na tekućoj nedelji.
+- Tipska nedelja ostaje dostupna kao poseban izbor.
+- Otkazani termini bez nadoknade stoje u traci „čeka nadoknadu”, iz koje se prevlače na novo mesto, i u drugoj nedelji.
+- Stranica „Otkazani i nadoknađeni časovi” prikazuje sve izmene termina semestra sa stanjem: čeka nadoknadu, zakazana nadoknada, nadoknađen, bez nadoknade.
 
 ## 5. Model vremena
 
@@ -138,6 +207,9 @@ Početni katalog:
 - Čas traje 1 do 4 uzastopna slota.
 - Smeštaj je dan, početni slot i učionica. Trajanje je osobina časa.
 - Dva časa su u konfliktu ako dele bar jedan slot i bar jedan resurs: nastavnika, grupu ili učionicu.
+- Nedelja počinje ponedeljkom. Prva nastavna nedelja pokrenutog semestra je ona u kojoj je prvi dan nastave, a poslednja ona u kojoj je poslednji.
+- Dan smeštaja se u nastavnoj nedelji prevodi u datum: ponedeljak te nedelje plus redni broj dana. Čas se na taj datum održava ako je datum u opsegu semestra i nije u neradnom periodu.
+- Događaj i nadoknada imaju datum, početni slot i učionicu, u istoj mreži termina kao smeštaj.
 
 ## 6. Arhitektura
 
@@ -204,6 +276,13 @@ erDiagram
     ScheduleVersion ||--o{ Placement : "sadrži"
     ClassSession ||--o{ Placement : "smešten"
     Room ||--o{ Placement : "u"
+    Semester ||--o{ NonTeachingPeriod : "ima"
+    Semester ||--o{ Event : "ima"
+    Room ||--o{ Event : "u"
+    ClassSession ||--o{ OccurrenceChange : "ima"
+    Room ||--o{ OccurrenceChange : "nadoknada u"
+    ClassSession ||--o{ PlacementChange : "ima"
+    Room ||--o{ PlacementChange : "u"
     User ||--o{ ScheduleVersion : "napravio"
     User ||--o{ GenerationRun : "pokrenuo"
     User ||--o{ ChangeLog : "izmenio"
@@ -254,6 +333,8 @@ erDiagram
         time first_slot_start
         int slots_per_day
         int slot_minutes
+        date start_date "prazno dok nije pokrenut"
+        date end_date "prazno dok nije pokrenut"
     }
     StudentGroup {
         int id PK
@@ -328,6 +409,41 @@ erDiagram
         string action
         json details
     }
+    NonTeachingPeriod {
+        int id PK
+        int semester_id FK
+        date from_date
+        date to_date
+        string label
+    }
+    Event {
+        int id PK
+        int semester_id FK
+        int room_id FK
+        string title
+        date date
+        int start_slot
+        int duration_slots
+    }
+    OccurrenceChange {
+        int id PK
+        int class_session_id FK
+        date week_start "ponedeljak nastavne nedelje"
+        date original_date
+        string reason "opciono"
+        bool no_makeup
+        date new_date "prazno dok nema nadoknade"
+        int new_start_slot
+        int new_room_id FK
+    }
+    PlacementChange {
+        int id PK
+        int class_session_id FK
+        date effective_from
+        int room_id FK
+        int day
+        int start_slot
+    }
 ```
 
 Napomene uz model:
@@ -342,6 +458,10 @@ Napomene uz model:
 - **Grupe i zahtevi za učionicu** na času ostaju prazni dok ne stignu potpuni podaci.
 - **Parametri ograničenja** su JSON čiji oblik zavisi od tipa ograničenja. Proverava ih kod tog tipa.
 - **Stanje verzije** je nacrt ili konačna. **Poreklo** je generisana, ručna ili kopija.
+- **Semestar je pokrenut** kad ima oba datuma. Posebnog stanja nema.
+- **Raspored po datumima se ne čuva.** Za svaku nedelju se računa iz smeštaja konačne verzije, trajnih pomeranja, izmena termina, događaja i neradnih perioda. U bazi je samo ono što od tipske nedelje odstupa.
+- **Izmena termina se vezuje za čas i nastavnu nedelju**, a ne za prvobitni datum, pa ostaje ispravna i ako se čas kasnije trajno pomeri. Prvobitni datum se čuva radi prikaza. Čas ima najviše jednu izmenu termina po nedelji.
+- **Događaj pripada semestru** jer je dozvoljen samo u njegovom opsegu datuma i koristi njegovu mrežu termina.
 
 ## 8. Ugovor generatora
 
@@ -383,7 +503,9 @@ Redosled izvođenja:
 |---|---|
 | Ko određuje koje grupe slušaju koji čas | Pretpostavka: to je ulazni podatak. Čeka potpune podatke. |
 | Odakle stižu učionice, grupe i broj studenata | Nema ih u privremenom fajlu. Traže se od fakulteta. |
-| Ponašanje pri ponovnom uvozu | Za sada se baza briše. Odlučuje se kad sistem bude korišćen drugi semestar zaredom. |
+| Ponašanje pri ponovnom uvozu | Za sada se baza briše, a dok je neki semestar pokrenut uvoz se odbija. Zabrana važi dok ne postoji uvoz koji dopunjuje postojeće podatke. On je potreban najkasnije kad se naredna školska godina uvozi pored pokrenutog semestra. |
+| Zamena dana | Subota po rasporedu drugog dana se ne vodi. Traži odluku da li je subota radni dan semestra i kako je prikazi pokazuju. |
+| Zahtevi nastavnika | Nastavnik bi sam našao termin i učionicu i poslao zahtev administratoru. Dolazi posle prijave i uloga, ako bude potrebno. |
 | Neslaganje broja termina u privremenom fajlu | Za 23 predmeta zbir dodeljenih termina se razlikuje od broja na predmetu. Uvoz prijavljuje upozorenje. |
 | Da li je fond časova po terminu ili ukupan | Pretpostavka: po terminu. |
 | Koja biblioteka za prvi pravi generator | Nije izabrana. |
