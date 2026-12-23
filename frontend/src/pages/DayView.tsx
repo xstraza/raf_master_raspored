@@ -10,7 +10,8 @@ import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomT
 import { s } from "../strings";
 import { clock, slotLabel, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
-import { eventTime } from "./Events";
+import { NEW_EVENT_ID } from "../events";
+import { EVENT_ANCHOR, eventTime } from "./Events";
 import { useScheduleLink } from "./WeekPicker";
 
 
@@ -195,6 +196,8 @@ export function DayGrid({
   onSelectSlot,
   onMove,
   blockers = [],
+  events,
+  activeEventId = null,
   onEventClick,
   onDragChange,
 }: {
@@ -209,6 +212,10 @@ export function DayGrid({
   onMove?: MoveInRoom;
   /** Ono što zauzima učionice a nije čas: događaji. */
   blockers?: Placement[];
+  /** Događaji koji se crtaju, ako nisu oni iz rasporeda: dok se jedan unosi ili menja. */
+  events?: Event[];
+  /** Događaj čiji je oblačić otvoren. */
+  activeEventId?: number | null;
   /** Bez ovoga se događaj ne može otvoriti. */
   onEventClick?: (event: Event) => void;
   /** Javlja kad čas počne i prestane da se drži, da bi kartice dana mogle da prime čas. */
@@ -218,7 +225,7 @@ export function DayGrid({
   const slotsPerDay = schedule.slots_per_day;
   const slots = Array.from({ length: slotsPerDay }, (_, index) => index);
   const today = placements.filter((placement) => placement.day === day);
-  const eventsToday = schedule.events.filter((event) => event.day === day);
+  const eventsToday = (events ?? schedule.events).filter((event) => event.day === day);
   const highlight = slot !== null && <div className="day-highlight" style={{ "--slot-index": slot } as CSSProperties} />;
   const tracks = useRef(new Map<number, HTMLDivElement>());
   const [drag, setDrag] = useState<DayDrag | null>(null);
@@ -348,14 +355,15 @@ export function DayGrid({
                     <button
                       key={`event-${event.id}`}
                       type="button"
-                      className="bar event"
+                      className={`bar event${event.id === NEW_EVENT_ID ? " draft" : ""}${event.id === activeEventId ? " editing" : ""}`}
                       style={{ gridColumn: `${event.start_slot + 1} / span ${event.duration_slots}` }}
-                      title={`${event.title} · ${eventTime(schedule, event)}`}
+                      title={`${event.title || s.schedule.events.untitled} · ${eventTime(schedule, event)}`}
                       disabled={!onEventClick}
                       onClick={() => onEventClick?.(event)}
+                      {...(event.id === activeEventId && { [EVENT_ANCHOR]: "" })}
                     >
                       <span className="bar-text">
-                        <strong>{event.title}</strong>
+                        <strong>{event.title || s.schedule.events.untitled}</strong>
                         <span>{s.schedule.events.event}</span>
                       </span>
                     </button>

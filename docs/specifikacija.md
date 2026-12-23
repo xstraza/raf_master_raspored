@@ -188,6 +188,10 @@ Tipska nedelja ostaje izvor istine. Smeštaji i ugovor generatora se ne menjaju.
 - Vreme je u mreži termina semestra. Trajanje nije ograničeno na 4 slota, ali događaj mora da stane u dan.
 - Datum je u opsegu pokrenutog semestra. Neradni dani su dozvoljeni.
 - Naziv događaja vide svi korisnici.
+- Događaj se unosi i menja u rasporedu učionice i u zbirnom prikazu dana, u oblačiću uz sam događaj. Dok je oblačić otvoren, događaj se crta tamo gde ga polja stavljaju, a učionice zauzete u tom terminu ne mogu da se izaberu, i kad je datum u drugoj nedelji.
+- Ništa se ne čuva pre potvrde. Odustajanje, Escape i klik van oblačića odbacuju izmene bez pitanja. Događaj bez naziva se ne čuva.
+- „Novi događaj” postavlja nesačuvan događaj od jednog slota na prvi slobodan termin dana i učionice koji su otvoreni. U prikazima po grupi i nastavniku se događaj ne unosi, jer nema ni grupu ni nastavnika.
+- Posle čuvanja raspored prelazi u nedelju, dan i učionicu događaja.
 
 **Izmene termina**
 

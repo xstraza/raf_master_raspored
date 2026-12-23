@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { api, ApiError, type Event, type Placement, type Room, type Schedule } from "../api";
 import { landing, MARKED, marksOf, stateOf, type Marks } from "../availability";
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
-import { formatDay } from "../dates";
+import { formatDay, mondayOf } from "../dates";
+import { buildings } from "../day";
 import { trackDrag } from "../drag";
+import { draftOf, firstFree, NEW_EVENT_ID, occupancyOf, withDraft, type EventDraft } from "../events";
 import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
 import { Field, FormDialog } from "../components";
 import { s } from "../strings";
@@ -15,7 +17,7 @@ import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
 import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveInRoom } from "./DayView";
 import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
-import { EventForm, EventList, eventTime, type EventDefaults } from "./Events";
+import { EVENT_ANCHOR, EventList, EventPopover, eventTime } from "./Events";
 import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice } from "./Pending";
 import { SemesterBar } from "./SemesterBar";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
@@ -247,6 +249,7 @@ function Grid({
   tray = [],
   shown,
   events = [],
+  activeEventId = null,
   onEventClick,
   onCancel,
   mode,
@@ -266,6 +269,8 @@ function Grid({
   shown: Placement[];
   /** Događaji koji se prikazuju: u prikazu po učionici, oni u toj učionici. */
   events?: Event[];
+  /** Događaj čiji je oblačić otvoren. */
+  activeEventId?: number | null;
   onEventClick?: (event: Event) => void;
   onCancel?: (placement: Placement) => void;
   mode: Mode;
@@ -416,12 +421,13 @@ function Grid({
               <button
                 key={`event-${event.id}`}
                 type="button"
-                className="block event"
+                className={`block event${event.id === NEW_EVENT_ID ? " draft" : ""}${event.id === activeEventId ? " editing" : ""}`}
                 style={{ "--start": event.start_slot, "--duration": event.duration_slots, left: 0, width: "100%" } as CSSProperties}
                 disabled={!onEventClick}
                 onClick={() => onEventClick?.(event)}
+                {...(event.id === activeEventId && { [EVENT_ANCHOR]: "" })}
               >
-                <strong>{event.title}</strong>
+                <strong>{event.title || s.schedule.events.untitled}</strong>
                 <span className="block-kind">
                   {s.schedule.events.event} · {eventTime(schedule, event)}
                 </span>
@@ -483,8 +489,9 @@ export default function SchedulePage() {
   // Ispuštanje koje čeka izbor učionice.
   const [roomChoice, setRoomChoice] = useState<{ placement: Placement; target: Target; rooms: Room[] } | null>(null);
   const [chosenRoom, setChosenRoom] = useState(0);
-  // Događaj koji se menja, ili unos novog.
-  const [eventForm, setEventForm] = useState<Event | "new" | null>(null);
+  // Događaj koji se unosi ili menja u oblačiću. Dok nije sačuvan, raspored ga crta iz ovih polja.
+  const [eventDraft, setEventDraft] = useState<EventDraft | null>(null);
+  const closeEvent = useCallback(() => setEventDraft(null), []);
   // Termin izabrane nedelje koji se otkazuje.
   const [cancelling, setCancelling] = useState<Placement | null>(null);
   // Redovan termin izabrane nedelje koji je prevučen i čeka izbor: samo on, ili on i svi naredni.
@@ -657,7 +664,6 @@ export default function SchedulePage() {
       ? undefined
       : (placement: Placement) => (placement.change_id !== null ? removeMakeup(placement) : setCancelling(placement));
   const semesterBar = <SemesterBar semester={semester} onChange={semesters.reload} onDatesChange={schedule.reload} />;
-  const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
   /** Otvara drugi prikaz. Izabrana nedelja ostaje, a sve ostalo iz adrese se odbacuje. */
   const show = (values: Record<string, string>) => {
     const next = new URLSearchParams(values);
@@ -681,11 +687,59 @@ export default function SchedulePage() {
     </Field>
   );
   const summary = week === null ? s.schedule.summary : s.schedule.weekSummary;
-  /** Otkazani termini, spisak događaja nedelje i forme. `defaults` je ono što je u prikazu trenutno otvoreno. */
-  const eventsPanel = (defaults: Partial<EventDefaults>) => {
+  const view: View = VIEWS.find((candidate) => candidate === params.get("po")) ?? "grupa";
+  const weekDays = schedule.data.week?.days ?? [];
+  // Događaji kako se crtaju: onaj koji se unosi ili menja je tamo gde ga polja oblačića stavljaju.
+  const shownEvents = withDraft(schedule.data.events, eventDraft, weekDays, rooms.data ?? []);
+  const activeEventId = eventDraft && (eventDraft.id ?? NEW_EVENT_ID);
+
+  /** Otvara oblačić događaja. Nesačuvan događaj i onaj koji je već otvoren ostaju kako jesu. */
+  const openEvent = (event: Event) => {
+    if (event.id === NEW_EVENT_ID || event.id === eventDraft?.id) return;
+    setEventDraft(draftOf(event));
+    // Zbirni prikaz crta događaje samo u otvorenom danu.
+    if (view === "sve" && params.get("dan") !== String(event.day)) {
+      const next = new URLSearchParams(params);
+      next.set("dan", String(event.day));
+      next.delete("sat");
+      setParams(next);
+    }
+  };
+
+  /**
+   * Postavlja nesačuvan događaj na prvi slobodan termin: redom po zadatim danima, od zadatog
+   * slota, u prvoj slobodnoj od zadatih učionica. Dani van semestra se preskaču.
+   */
+  const newEvent = (days: number[], roomIds: number[], fromSlot = 0) => {
+    const data = schedule.data!;
+    const open = days.filter((candidate) => weekDays.some((dated) => dated.day === candidate && dated.in_semester));
+    const occupancy = occupancyOf(data, null);
+    const free =
+      firstFree(occupancy, roomIds, open, data.slots_per_day, fromSlot) ??
+      firstFree(occupancy, roomIds, open, data.slots_per_day);
+    setMoveWarning(null);
+    setMoveError(free ? null : s.schedule.events.noFreeSlot);
+    if (!free) return null;
+    const date = weekDays.find((dated) => dated.day === free.day)!.date;
+    setEventDraft({ id: null, title: "", date, start_slot: free.start_slot, duration_slots: 1, room_id: free.room_id });
+    return free;
+  };
+
+  /** Posle čuvanja raspored prelazi tamo gde je događaj: u njegovu nedelju, dan ili učionicu. */
+  const eventSaved = (saved: Event) => {
+    setEventDraft(null);
+    const next = new URLSearchParams(params);
+    if (mondayOf(saved.date) !== week) next.set(WEEK_PARAM, mondayOf(saved.date));
+    if (view === "sve") next.set("dan", String(saved.day));
+    if (view === "ucionica") next.set("id", String(saved.room.id));
+    setParams(next);
+    schedule.reload();
+  };
+
+  /** Otkazani termini, dijalozi i oblačić događaja. `listed` su događaji za spisak, ili ništa kad ga prikaz nema. */
+  const eventsPanel = (listed: Event[] | null) => {
     const data = schedule.data!;
     if (data.week === null) return null;
-    const firstDay = data.week.days.find((candidate) => candidate.in_semester) ?? data.week.days[0];
     return (
       <>
         <PendingList schedule={data} onChange={schedule.reload} />
@@ -715,22 +769,19 @@ export default function SchedulePage() {
             }}
           />
         )}
-        <EventList
-          schedule={data}
-          onAdd={() => setEventForm("new")}
-          onEdit={setEventForm}
-          onChange={schedule.reload}
-        />
-        {eventForm && (
-          <EventForm
+        {listed && <EventList schedule={data} events={listed} onEdit={openEvent} onChange={schedule.reload} />}
+        {eventDraft && (
+          <EventPopover
+            key={eventDraft.id ?? "new"}
             semester={semester}
             schedule={data}
             rooms={rooms.data ?? []}
-            event={eventForm === "new" ? null : eventForm}
-            defaults={{ date: firstDay?.date ?? data.week.start, start_slot: 0, room_id: null, ...defaults }}
-            onClose={() => setEventForm(null)}
-            onSaved={() => {
-              setEventForm(null);
+            draft={eventDraft}
+            onChange={setEventDraft}
+            onClose={closeEvent}
+            onSaved={eventSaved}
+            onDeleted={() => {
+              setEventDraft(null);
               schedule.reload();
             }}
           />
@@ -790,6 +841,20 @@ export default function SchedulePage() {
               dragging={dayDrag}
             />
           </Field>
+          {week !== null && (
+            <button
+              type="button"
+              className="add-event"
+              title={s.schedule.events.addHint}
+              onClick={() => {
+                const ordered = buildings(rooms.data ?? []).flatMap((building) => building.rooms.map((room) => room.id));
+                const free = newEvent(day === null ? schedule.data!.days : [day], ordered, slot ?? 0);
+                if (free && day === null) open(free.day);
+              }}
+            >
+              {s.schedule.events.add}
+            </button>
+          )}
         </div>
         <FilterChips placements={placements} filter={filter} onChange={(next) => setParams(writeFilter(params, next))} />
         <p className="count">
@@ -829,7 +894,9 @@ export default function SchedulePage() {
               onSelectSlot={(nextSlot) => open(day, nextSlot)}
               blockers={blockers}
               onMove={canMove ? moveInRoom : undefined}
-              onEventClick={setEventForm}
+              events={shownEvents}
+              activeEventId={activeEventId}
+              onEventClick={openEvent}
               onDragChange={setDayDrag}
             />
             {slot !== null && (
@@ -846,10 +913,7 @@ export default function SchedulePage() {
             )}
           </div>
         )}
-        {eventsPanel({
-          ...(day !== null && { date: schedule.data.week?.days.find((candidate) => candidate.day === day)?.date }),
-          ...(slot !== null && { start_slot: slot }),
-        })}
+        {eventsPanel(schedule.data.events)}
       </>
     );
   }
@@ -886,6 +950,16 @@ export default function SchedulePage() {
           </select>
         </Field>
         {weekPicker}
+        {mode === "ucionica" && week !== null && (
+          <button
+            type="button"
+            className="add-event"
+            title={s.schedule.events.addHint}
+            onClick={() => newEvent(schedule.data!.days, [selectedId])}
+          >
+            {s.schedule.events.add}
+          </button>
+        )}
       </div>
       <p className="count">{summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
       {evaluation.data && anyWindows && (
@@ -918,8 +992,9 @@ export default function SchedulePage() {
         shown={shown}
         mode={mode}
         selectedId={selectedId}
-        events={mode === "ucionica" ? schedule.data.events.filter((event) => event.room.id === selectedId) : []}
-        onEventClick={setEventForm}
+        events={mode === "ucionica" ? shownEvents.filter((event) => event.room.id === selectedId) : []}
+        activeEventId={activeEventId}
+        onEventClick={openEvent}
         onCancel={cancelOrRemove}
         blockers={blockers}
         tray={schedule.data.pending
@@ -927,7 +1002,7 @@ export default function SchedulePage() {
           .filter((item) => subjects(item, mode).some((option) => option.id === selectedId))}
         onMove={movable ? moveAndRemember : undefined}
       />
-      {eventsPanel(mode === "ucionica" ? { room_id: selectedId } : {})}
+      {eventsPanel(mode === "ucionica" ? schedule.data.events.filter((event) => event.room.id === selectedId) : null)}
       {roomChoice && (
         <FormDialog title={s.schedule.chooseRoom} onSave={moveToChosenRoom} onClose={() => setRoomChoice(null)}>
           <p className="wide">{s.schedule.roomTaken(roomChoice.placement.course.name, roomChoice.placement.room.name)}</p>

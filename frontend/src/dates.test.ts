@@ -10,6 +10,7 @@ import {
   teachingWeekOf,
   teachingWeeks,
   today,
+  weekdayOf,
   weekNumber,
 } from "./dates";
 
@@ -108,5 +109,12 @@ describe("formatting", () => {
   it("writes a week from Monday to Sunday with the year at the end", () => {
     expect(formatWeek("2026-10-05")).toBe("5. 10. – 11. 10. 2026.");
     expect(formatWeek("2026-12-28")).toBe("28. 12. – 3. 1. 2027.");
+  });
+});
+
+describe("weekdayOf", () => {
+  it("ponedeljak je 0, nedelja 6", () => {
+    expect(weekdayOf("2026-10-05")).toBe(0);
+    expect(weekdayOf("2026-10-11")).toBe(6);
   });
 });
