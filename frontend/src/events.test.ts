@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   draftOf,
   eventDrop,
+  eventLink,
+  filterEvents,
   firstFree,
   freeRange,
   NEW_EVENT_ID,
@@ -12,6 +14,7 @@ import {
   resizeSpan,
   takenRooms,
   takenSlots,
+  weekEventsLink,
   withDraft,
 } from "./events";
 import { event, placement } from "./testing";
@@ -217,5 +220,39 @@ describe("resizeSpan", () => {
   it("događaj traje bar jedan slot", () => {
     expect(resizeSpan(moving, "end", 1, range)).toEqual({ start_slot: 4, duration_slots: 1 });
     expect(resizeSpan(moving, "start", 11, range)).toEqual({ start_slot: 5, duration_slots: 1 });
+  });
+});
+
+describe("filterEvents", () => {
+  const first = event({ day: 0, roomId: 1 });
+  const second = event({ day: 2, roomId: 2 });
+  const third = event({ day: 4, roomId: 1 });
+  const all = [first, second, third];
+  const none = { from: null, to: null, roomId: null };
+
+  it("bez filtera vraća sve", () => {
+    expect(filterEvents(all, none)).toEqual(all);
+  });
+
+  it("opseg datuma uključuje oba kraja", () => {
+    expect(filterEvents(all, { ...none, from: "2026-10-14" })).toEqual([second, third]);
+    expect(filterEvents(all, { ...none, to: "2026-10-14" })).toEqual([first, second]);
+    expect(filterEvents(all, { ...none, from: "2026-10-13", to: "2026-10-15" })).toEqual([second]);
+  });
+
+  it("filtrira po učionici", () => {
+    expect(filterEvents(all, { ...none, roomId: 1 })).toEqual([first, third]);
+    expect(filterEvents(all, { from: "2026-10-13", to: null, roomId: 1 })).toEqual([third]);
+  });
+});
+
+describe("veze", () => {
+  it("događaj vodi u svoj dan zbirnog prikaza, u svojoj nedelji", () => {
+    expect(eventLink({ id: 7, date: "2026-10-14", day: 2 })).toBe("/raspored?po=sve&nedelja=2026-10-12&dan=2&dogadjaj=7");
+  });
+
+  it("nedelja vodi na stranicu događaja sa svojim opsegom datuma", () => {
+    expect(weekEventsLink("2026-10-12", "2026-10-18")).toBe("/dogadjaji?od=2026-10-12&do=2026-10-18");
+    expect(weekEventsLink("2026-10-12", "2026-10-18", 4)).toBe("/dogadjaji?od=2026-10-12&do=2026-10-18&ucionica=4");
   });
 });

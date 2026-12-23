@@ -228,6 +228,8 @@ Tipska nedelja ostaje izvor istine. Smeštaji i ugovor generatora se ne menjaju.
 - Tipska nedelja ostaje dostupna kao poseban izbor.
 - Otkazani termini bez nadoknade stoje u traci „čeka nadoknadu”, iz koje se prevlače na novo mesto, i u drugoj nedelji.
 - Stranica „Otkazani i nadoknađeni časovi” prikazuje sve izmene termina semestra sa stanjem: čeka nadoknadu, zakazana nadoknada, nadoknađen, bez nadoknade.
+- Stranica „Događaji” prikazuje sve događaje semestra po datumu, sa filterom po opsegu datuma i po učionici. Otvara se na događajima od današnjeg dana. Red otvara dan događaja u zbirnom prikazu, sa oblačićem tog događaja. Događaj se odatle briše, a unosi se i menja u rasporedu.
+- Ispod rasporeda učionice i zbirnog prikaza stoji broj događaja izabrane nedelje, kao veza ka toj stranici sa opsegom datuma te nedelje.
 
 ## 5. Model vremena
 

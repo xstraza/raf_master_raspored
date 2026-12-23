@@ -308,6 +308,8 @@ export const api = {
   updateNonTeachingPeriod: (id: number, input: NonTeachingPeriodInput) =>
     patch<NonTeachingPeriod>(`/api/non-teaching-periods/${id}`, input),
   deleteNonTeachingPeriod: (id: number) => remove(`/api/non-teaching-periods/${id}`),
+  /** Svi događaji semestra, po datumu. */
+  events: (semesterId: number) => get<Event[]>(`/api/semesters/${semesterId}/events`),
   createEvent: (semesterId: number, input: EventInput) => post<Event>(`/api/semesters/${semesterId}/events`, input),
   updateEvent: (id: number, input: EventInput) => patch<Event>(`/api/events/${id}`, input),
   deleteEvent: (id: number) => remove(`/api/events/${id}`),

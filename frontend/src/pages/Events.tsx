@@ -1,9 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 
 import { api, ApiError, type Event, type Room, type Schedule, type Semester } from "../api";
-import { DeleteDialog, Field, RowActions } from "../components";
-import { formatDate, isDate, mondayOf, weekdayOf } from "../dates";
-import { dayName } from "../dayName";
+import { DeleteDialog, Field } from "../components";
+import { isDate, mondayOf, weekdayOf } from "../dates";
 import { occupancyOf, placeBeside, takenRooms, type EventDraft } from "../events";
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
@@ -239,63 +238,5 @@ export function EventPopover({
         />
       )}
     </form>
-  );
-}
-
-/** Događaji izabrane nedelje: spisak sa izmenom i brisanjem. Izmena otvara događaj u rasporedu. */
-export function EventList({
-  schedule,
-  events,
-  onEdit,
-  onChange,
-}: {
-  schedule: Schedule;
-  events: Event[];
-  onEdit: (event: Event) => void;
-  onChange: () => void;
-}) {
-  const [deleting, setDeleting] = useState<Event | null>(null);
-  return (
-    <details className="events" open={events.length > 0}>
-      <summary>{s.schedule.events.title(events.length)}</summary>
-      <p className="message">{s.schedule.events.hint}</p>
-      {events.length === 0 ? (
-        <p className="message">{s.schedule.events.empty}</p>
-      ) : (
-        <table>
-          <thead>
-            <tr>
-              <th>{s.schedule.events.event}</th>
-              <th>{s.schedule.events.when}</th>
-              <th>{s.schedule.events.room}</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {events.map((event) => (
-              <tr key={event.id}>
-                <td>{event.title}</td>
-                <td title={formatDate(event.date)}>
-                  {dayName(schedule, event.day)} · {eventTime(schedule, event)}
-                </td>
-                <td>{event.room.name}</td>
-                <RowActions onEdit={() => onEdit(event)} onDelete={() => setDeleting(event)} />
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {deleting && (
-        <DeleteDialog
-          question={s.schedule.events.confirmDelete(deleting.title)}
-          onDelete={async () => {
-            await api.deleteEvent(deleting.id);
-            setDeleting(null);
-            onChange();
-          }}
-          onClose={() => setDeleting(null)}
-        />
-      )}
-    </details>
   );
 }
