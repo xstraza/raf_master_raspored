@@ -3,8 +3,9 @@
 import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
+from app.constraints.time_window import DEFAULT_PRIORITY, NOTE_LENGTH, Cell
 from app.models import ClassType, ScheduleStatus, TeacherTitle, Term
 
 
@@ -413,3 +414,54 @@ class OccurrenceCancel(BaseModel):
     reason: optional_text(255) = None
     # Pomeranje termina u jednom koraku: otkazivanje sa nadoknadom.
     makeup: Makeup | None = None
+
+
+class ConstraintOut(ApiModel):
+    id: int
+    semester_id: int
+    type: str
+    parameters: dict
+    # Kod mekog ograničenja prioritet 1 do 5. Kod tvrdog nema značenje.
+    weight: int
+    is_hard: bool
+
+
+# Mreža nema više ćelija od ovoga ni sa sedam dana i slotovima od pola sata.
+Cells = Annotated[list[Cell], Field(max_length=1000)]
+Priority = Annotated[int, Field(ge=1, le=5)]
+
+
+class AvailabilityOut(BaseModel):
+    """Dostupnost nastavnika u semestru: ćelije `[dan, slot]` po stanju. Ostale ćelije su slobodne."""
+
+    teacher_id: int
+    # Netačno dok za nastavnika ništa nije uneto.
+    entered: bool
+    unavailable: list[Cell]  # ne može
+    avoid: list[Cell]  # radije ne
+    prefer: list[Cell]  # želi
+    avoid_priority: int
+    prefer_priority: int
+    # Izvorni odgovor nastavnika, slobodan tekst.
+    note: str
+    # Nastavnik je obrađen i nema ograničenja, za razliku od nastavnika koji još nije unet.
+    no_restrictions: bool
+
+
+class AvailabilityIn(BaseModel):
+    unavailable: Cells = []
+    avoid: Cells = []
+    prefer: Cells = []
+    avoid_priority: Priority = DEFAULT_PRIORITY
+    prefer_priority: Priority = DEFAULT_PRIORITY
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=NOTE_LENGTH)] = ""
+    no_restrictions: bool = False
+
+    @model_validator(mode="after")
+    def one_state_per_cell(self):
+        cells = self.unavailable + self.avoid + self.prefer
+        if len(set(cells)) != len(cells):
+            raise ValueError("Ćelija može da ima samo jedno stanje.")
+        if self.no_restrictions and cells:
+            raise ValueError("Nastavnik bez ograničenja nema označene ćelije.")
+        return self

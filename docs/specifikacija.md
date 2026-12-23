@@ -112,6 +112,24 @@ Početni katalog:
 | Ravnomerno opterećenje po danima | meko |
 | Predavanje iz predmeta pre vežbi u toku nedelje | meko |
 
+Dostupnost nastavnika:
+
+- Administrator posle uvoza, a pre generisanja, za svakog nastavnika unosi mrežu dostupnosti za semestar. Mreža ima iste dane i slotove kao mreža termina semestra.
+- Svaka ćelija ima jedno od četiri stanja:
+
+| Stanje | Značenje | Ograničenje |
+|---|---|---|
+| Slobodno | Nema ograničenja | nema |
+| Ne može | Čas ovde nikad ne sme | tvrdo |
+| Radije ne | Izbegavati ako može | meko, prioritet 1 do 5 |
+| Želi | Časove staviti ovde | meko, prioritet 1 do 5 |
+
+- Prioritet je jedan za sve ćelije „radije ne” jednog nastavnika i jedan za sve njegove ćelije „želi”. Veći prioritet je važniji.
+- Kad nastavnik ima ćelije „želi”, čas u slobodnoj ćeliji se računa kao neispunjena želja.
+- Uz mrežu se čuva beleška, u koju administrator prenosi izvorni odgovor nastavnika, i oznaka „bez ograničenja”, koja razlikuje nastavnika bez želja od nastavnika koji još nije unet.
+- Mreža se čuva kao tip ograničenja „vremenski prozor” (`time_window`): najviše tri primerka po nastavniku, po jedan za „ne može”, „radije ne” i „želi”, svaki sa spiskom ćelija. Tip je predviđen i za učionice i grupe studenata.
+- Dostupnost se koristi samo za tipsku nedelju. Raspored po datumima je ne gleda.
+
 ### 4.5 Generisanje rasporeda
 
 - Korisnik pokreće generisanje za semestar. Generisanje radi u pozadini, a korisnik vidi stanje: na čekanju, u toku, završeno, neuspelo.
@@ -458,7 +476,7 @@ Napomene uz model:
 - **Trajanje časa** dolazi iz nedeljnog fonda predmeta: fond predavanja za predavanja, fond vežbi za vežbe. Pretpostavka je da je fond izražen po jednom terminu.
 - **Predmet i studijski program** su u vezi više prema više, jer u privremenom fajlu jedan predmet može da pripada više programa (na primer „RN RI SI”).
 - **Grupe i zahtevi za učionicu** na času ostaju prazni dok ne stignu potpuni podaci.
-- **Parametri ograničenja** su JSON čiji oblik zavisi od tipa ograničenja. Proverava ih kod tog tipa.
+- **Parametri ograničenja** su JSON čiji oblik zavisi od tipa ograničenja. Proverava ih kod tog tipa. Parametri mogu da upućuju na nastavnika, pa tu vezu ne čuva baza: tip proverava da nastavnik postoji, a brisanje nastavnika briše i njegova ograničenja.
 - **Stanje verzije** je nacrt ili konačna. **Poreklo** je generisana, ručna ili kopija.
 - **Semestar je pokrenut** kad ima oba datuma. Posebnog stanja nema.
 - **Raspored po datumima se ne čuva.** Za svaku nedelju se računa iz smeštaja konačne verzije, trajnih pomeranja, izmena termina, događaja i neradnih perioda. U bazi je samo ono što od tipske nedelje odstupa.

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.api.errors import Conflict, count, get_or_404
 from app.api.schemas import TeacherCreate, TeacherOut, TeacherUpdate
 from app.api.search import escape_like
+from app.constraints import time_window
 from app.db import get_session
 from app.models import Allocation, ClassSession, Teacher, TeacherTitle
 
@@ -70,5 +71,7 @@ def delete_teacher(teacher_id: int, session: Session = Depends(get_session)):
             "Nastavnik ne može da se obriše jer se koristi. "
             f"Broj raspodela: {allocations}, broj časova: {class_sessions}."
         )
+    # Ograničenja nose nastavnika u parametrima, pa ih baza ne briše sama.
+    time_window.delete_teacher_windows(session, teacher.id)
     session.delete(teacher)
     session.commit()
