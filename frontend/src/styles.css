@@ -1452,3 +1452,25 @@ button.link {
   padding-left: 1.1rem;
   font-size: 0.9rem;
 }
+
+/* Dostupnost nastavnika iza časova u rasporedu. */
+.shade {
+  position: absolute;
+  top: calc(var(--start) * var(--slot));
+  left: 0;
+  right: 0;
+  height: calc(var(--slot) - 1px);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.block.unavailable {
+  outline: 2px solid var(--danger);
+  outline-offset: -2px;
+}
+
+.block .block-error {
+  color: var(--danger);
+  font-style: normal;
+  font-weight: 600;
+}

@@ -125,7 +125,8 @@ Dostupnost nastavnika:
 | Želi | Časove staviti ovde | meko, prioritet 1 do 5 |
 
 - Prioritet je jedan za sve ćelije „radije ne” jednog nastavnika i jedan za sve njegove ćelije „želi”. Veći prioritet je važniji.
-- Kad nastavnik ima ćelije „želi”, čas u slobodnoj ćeliji se računa kao neispunjena želja.
+- Ocena: svaki slot časa se ocenjuje prema ćeliji nastavnika u koju pada. Slot u ćeliji „ne može” je prekršeno tvrdo ograničenje. Slot u ćeliji „radije ne” nosi kaznu jednaku prioritetu. Kad nastavnik ima ćelije „želi”, slot u slobodnoj ćeliji nosi kaznu jednaku prioritetu za „želi”. Kazne se sabiraju u ocenu verzije, manja ocena je bolja, a tvrdi prekršaji se broje posebno. Gleda se nastavnik koji čas drži.
+- U prikazu rasporeda po nastavniku mreža je osenčena prema dostupnosti, a čas u ćeliji „ne može” je označen kao greška. Dok se čas drži, senči se mreža njegovog nastavnika. Pomeranje u ćeliju „ne može” se ne odbija, nego se prikazuje upozorenje.
 - Uz mrežu se čuva beleška, u koju administrator prenosi izvorni odgovor nastavnika, i oznaka „bez ograničenja”, koja razlikuje nastavnika bez želja od nastavnika koji još nije unet.
 - Mreža se čuva kao tip ograničenja „vremenski prozor” (`time_window`): najviše tri primerka po nastavniku, po jedan za „ne može”, „radije ne” i „želi”, svaki sa spiskom ćelija. Tip je predviđen i za učionice i grupe studenata.
 - Dostupnost se koristi samo za tipsku nedelju. Raspored po datumima je ne gleda.

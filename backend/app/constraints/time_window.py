@@ -12,8 +12,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.constraints.catalog import ConstraintType, InvalidConstraint
-from app.models import Constraint, Semester, Teacher
+from app.constraints.catalog import ConstraintType, InvalidConstraint, Violation, penalty_per_slot
+from app.models import Constraint, Placement, Semester, Teacher
 
 NAME = "time_window"
 TEACHER = "teacher"
@@ -64,7 +64,54 @@ def check(session: Session, semester: Semester, parameters: dict, weight: int, i
     return {**data.model_dump(mode="json"), "cells": [list(cell) for cell in sorted(data.cells)]}
 
 
-TYPE = ConstraintType(name=NAME, label="Vremenski prozor", check=check)
+def evaluate(constraints: list[Constraint], placements: list[Placement]) -> list[Violation]:
+    """Svaki slot časa se ocenjuje prema ćeliji nastavnika u koju pada.
+
+    „Ne može” je tvrd prekršaj, a „radije ne” košta prioritet tog prozora. Kad nastavnik ima
+    ćelije „želi”, slot u slobodnoj ćeliji košta prioritet prozora „želi”. Gleda se nastavnik
+    koji čas drži, a to ne mora da bude nastavnik iz raspodele.
+    """
+    windows: dict[int, dict[Kind, Constraint]] = {}
+    for constraint in constraints:
+        if constraint.parameters["subject"] == TEACHER:
+            windows.setdefault(constraint.parameters["subject_id"], {})[Kind(constraint.parameters["kind"])] = constraint
+
+    found = []
+    for placement in placements:
+        class_session = placement.class_session
+        own = windows.get(class_session.teacher_id)
+        if not own:
+            continue
+        cells = {kind: {tuple(cell) for cell in row.parameters["cells"]} for kind, row in own.items()}
+        taken = [(placement.day, placement.start_slot + offset) for offset in range(class_session.duration_slots)]
+        marked = set().union(*cells.values())
+        # Slot van svih prozora krši „želi”, ako ga nastavnik ima.
+        broken = {
+            Kind.UNAVAILABLE: [cell for cell in taken if cell in cells.get(Kind.UNAVAILABLE, ())],
+            Kind.AVOID: [cell for cell in taken if cell in cells.get(Kind.AVOID, ())],
+            Kind.PREFER: [cell for cell in taken if cell not in marked] if cells.get(Kind.PREFER) else [],
+        }
+        for kind, slots in broken.items():
+            if not slots:
+                continue
+            row = own[kind]
+            found.append(
+                Violation(
+                    constraint_id=row.id,
+                    placement_id=placement.id,
+                    class_session_id=class_session.id,
+                    teacher_id=class_session.teacher_id,
+                    kind=kind.value,
+                    is_hard=row.is_hard,
+                    priority=None if row.is_hard else row.weight,
+                    slots=len(slots),
+                    penalty=0 if row.is_hard else len(slots) * penalty_per_slot(row.weight),
+                )
+            )
+    return found
+
+
+TYPE = ConstraintType(name=NAME, label="Vremenski prozor", check=check, evaluate=evaluate)
 
 
 def _of_teacher(teacher_id: int):

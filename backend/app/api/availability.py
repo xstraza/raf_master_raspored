@@ -12,13 +12,17 @@ from app.api.schemas import (
     AvailabilityOut,
     AvailabilityOverviewOut,
     ConstraintOut,
+    EvaluationOut,
+    TeacherScoreOut,
+    ViolationOut,
     TeacherAvailabilityOut,
     TeacherRef,
 )
 from app.constraints import InvalidConstraint, feasibility, new_constraint, time_window
+from app.constraints.evaluator import evaluate
 from app.constraints.time_window import DEFAULT_PRIORITY, Kind
 from app.db import get_session
-from app.models import Allocation, ChangeLog, ClassSession, Constraint, Semester, Teacher
+from app.models import Allocation, ChangeLog, ClassSession, Constraint, ScheduleVersion, Semester, Teacher
 
 router = APIRouter(tags=["ograničenja"])
 
@@ -175,3 +179,24 @@ def set_availability(
     )
     session.commit()
     return after
+
+
+@router.get("/schedule-versions/{version_id}/evaluation", response_model=EvaluationOut)
+def get_evaluation(version_id: int, session: Session = Depends(get_session)):
+    """Prekršena ograničenja i ocena verzije rasporeda, sa zbirom po nastavniku."""
+    version = get_or_404(session, ScheduleVersion, version_id, "Verzija rasporeda ne postoji.")
+    evaluation = evaluate(session, version)
+
+    teachers: dict[int, TeacherScoreOut] = {}
+    for violation in evaluation.violations:
+        own = teachers.setdefault(
+            violation.teacher_id, TeacherScoreOut(teacher_id=violation.teacher_id, score=0, hard_violations=0)
+        )
+        own.score += violation.penalty
+        own.hard_violations += violation.is_hard
+    return EvaluationOut(
+        score=evaluation.score,
+        hard_violations=evaluation.hard_violations,
+        violations=[ViolationOut.model_validate(violation) for violation in evaluation.violations],
+        teachers=sorted(teachers.values(), key=lambda own: own.teacher_id),
+    )

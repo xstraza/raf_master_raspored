@@ -221,6 +221,23 @@ export type AvailabilityOverview = {
   teachers: TeacherAvailability[];
 };
 
+/** Ocena verzije rasporeda. Manja je bolja, a časovi u terminu „ne može” se broje posebno. */
+export type Evaluation = {
+  score: number;
+  hard_violations: number;
+  violations: {
+    placement_id: number;
+    teacher_id: number;
+    kind: "unavailable" | "avoid" | "prefer";
+    is_hard: boolean;
+    priority: number | null;
+    slots: number;
+    penalty: number;
+  }[];
+  /** Samo nastavnici sa bar jednim prekršajem. */
+  teachers: { teacher_id: number; score: number; hard_violations: number }[];
+};
+
 export type Health = { status: string; database: string };
 
 type Params = Record<string, string | number | null | undefined>;
@@ -317,6 +334,7 @@ export const api = {
   setNoMakeup: (changeId: number, no_makeup: boolean) =>
     patch<OccurrenceChange>(`/api/occurrence-changes/${changeId}`, { no_makeup }),
   availability: (semesterId: number) => get<AvailabilityOverview>(`/api/semesters/${semesterId}/availability`),
+  evaluation: (versionId: number) => get<Evaluation>(`/api/schedule-versions/${versionId}/evaluation`),
   setAvailability: (semesterId: number, teacherId: number, input: AvailabilityInput) =>
     send<Availability>("PUT", `/api/semesters/${semesterId}/teachers/${teacherId}/availability`, input),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>

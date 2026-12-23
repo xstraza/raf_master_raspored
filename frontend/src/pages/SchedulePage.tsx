@@ -1,7 +1,8 @@
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 
 import { api, ApiError, type Event, type Placement, type Room, type Schedule } from "../api";
+import { landing, MARKED, marksOf, stateOf, type Marks } from "../availability";
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
 import { formatDay } from "../dates";
 import { trackDrag } from "../drag";
@@ -125,6 +126,7 @@ function Block({
   time,
   dragged,
   ghost = false,
+  unavailable = false,
   onGrab,
   onCancel,
 }: {
@@ -135,6 +137,8 @@ function Block({
   dragged: boolean;
   /** Čas iz drugog prikaza koji zauzima termin. */
   ghost?: boolean;
+  /** Čas je u terminu u kom njegov nastavnik ne može. */
+  unavailable?: boolean;
   onGrab?: (event: ReactPointerEvent<HTMLElement>, placement: Placement) => void;
   /** Bez ovoga termin ne može da se otkaže. */
   onCancel?: (placement: Placement) => void;
@@ -144,7 +148,7 @@ function Block({
   const color = colorStyle(colorKey(placement));
   return (
     <article
-      className={`block ${placement.class_type} ${ghost ? "ghost" : color.className}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}`}
+      className={`block ${placement.class_type} ${ghost ? "ghost" : color.className}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}${unavailable && !ghost ? " unavailable" : ""}`}
       style={
         {
           ...(ghost ? {} : color.style),
@@ -170,6 +174,7 @@ function Block({
         </button>
       )}
       <strong>{placement.course.name}</strong>
+      {unavailable && !ghost && <em className="block-error">{s.schedule.availability.unavailable}</em>}
       {placement.original_date && <em>{s.schedule.makeup.label(formatDay(placement.original_date))}</em>}
       <span className="block-kind">
         {s.allocations.classTypes[placement.class_type]} · {time}
@@ -246,6 +251,7 @@ function Grid({
   onCancel,
   mode,
   selectedId,
+  windows,
   onMove,
 }: {
   schedule: Schedule;
@@ -264,6 +270,8 @@ function Grid({
   onCancel?: (placement: Placement) => void;
   mode: Mode;
   selectedId: number;
+  /** Dostupnost po nastavniku, u tipskoj nedelji. Senči mrežu i označava časove u terminu „ne može”. */
+  windows?: Map<number, Marks>;
   /** Bez ovoga se časovi ne mogu prevlačiti. Učionice su ponuđene kad dosadašnja nije slobodna. */
   onMove?: (placement: Placement, target: Target, rooms: Room[] | null) => void;
 }) {
@@ -271,6 +279,15 @@ function Grid({
   const { slotStart, range } = times(schedule);
   const columns = useRef(new Map<number, HTMLDivElement>());
   const [drag, setDrag] = useState<Drag | null>(null);
+  // Dok se čas drži, senči se mreža njegovog nastavnika. Inače, u prikazu po nastavniku, mreža izabranog.
+  const shade = drag
+    ? windows?.get(drag.placement.teacher.id)
+    : mode === "nastavnik"
+      ? windows?.get(selectedId)
+      : undefined;
+  const inUnavailable = (placement: Placement) =>
+    landing(windows?.get(placement.teacher.id), placement.day, placement.start_slot, placement.duration_slots)
+      .unavailable > 0;
 
   /** Dan i slot ispod pokazivača, ili ništa ako pokazivač nije nad mrežom. */
   function targetAt(x: number, y: number, grabbed: number, duration: number): Target | null {
@@ -369,6 +386,16 @@ function Grid({
           className={`schedule-column${isClosed(schedule, day) ? " closed" : ""}`}
           style={{ height: `calc(${slots.length} * var(--slot))` }}
         >
+          {shade &&
+            slots
+              .filter((slot) => stateOf(shade, day, slot) !== "free")
+              .map((slot) => (
+                <div
+                  key={`shade-${slot}`}
+                  className={`shade cell-${stateOf(shade, day, slot)}`}
+                  style={{ "--start": slot } as CSSProperties}
+                />
+              ))}
           {layout([...shown, ...(drag?.hidden ?? [])].filter((placement) => placement.day === day)).map((item) => (
             <Block
               key={item.placement.id}
@@ -378,6 +405,7 @@ function Grid({
               time={range(item.placement)}
               dragged={drag?.placement.id === item.placement.id}
               ghost={drag?.hidden.includes(item.placement) ?? false}
+              unavailable={inUnavailable(item.placement)}
               onGrab={onMove && grab}
               onCancel={onCancel}
             />
@@ -425,6 +453,23 @@ export default function SchedulePage() {
     [semester?.id, week],
   );
   const rooms = useLoad(api.rooms, []);
+  // Dostupnost nastavnika važi samo za tipsku nedelju.
+  const availability = useLoad(
+    () => (semester === null || week !== null ? Promise.resolve(null) : api.availability(semester.id)),
+    [semester?.id, week],
+  );
+  const windows = useMemo(
+    () => new Map((availability.data?.teachers ?? []).map((row) => [row.teacher.id, marksOf(row.availability)])),
+    [availability.data],
+  );
+  const anyWindows = useMemo(() => [...windows.values()].some((marks) => marks.size > 0), [windows]);
+  // Broj sačuvanih pomeranja, da se ocena ponovo učita posle svakog.
+  const [moves, setMoves] = useState(0);
+  const versionId = schedule.data?.version?.id ?? null;
+  const evaluation = useLoad(
+    () => (versionId === null || week !== null ? Promise.resolve(null) : api.evaluation(versionId)),
+    [versionId, week, moves],
+  );
   // Pomereni časovi, preko onoga što je učitano. Odgovor servera zamenjuje pretpostavku.
   const [moved, setMoved] = useState<Record<number, Placement>>({});
   // Termin u kom je bio poslednji pomeren čas, za poništavanje.
@@ -503,6 +548,12 @@ export default function SchedulePage() {
     try {
       const saved = await api.movePlacement(placement.id, target.day, target.slot, room.id);
       setMoved((previous) => ({ ...previous, [saved.id]: saved }));
+      setMoves((previous) => previous + 1);
+      // Termin u kom nastavnik ne može se ne odbija, nego se na njega upozorava.
+      const marks = windows.get(placement.teacher.id);
+      if (landing(marks, target.day, target.slot, placement.duration_slots).unavailable > 0) {
+        setMoveWarning(s.schedule.availability.movedIntoUnavailable(placement.course.name, teacherName(placement)));
+      }
       return null;
     } catch (error) {
       setMoved((previous) => ({ ...previous, [placement.id]: placement }));
@@ -535,7 +586,7 @@ export default function SchedulePage() {
     }
     remember(placement);
     // U izabranoj nedelji se upozorenje prikazuje tek kad se pomeranje sačuva.
-    if (warned && week === null) setMoveWarning(warned);
+    if (warned && week === null) setMoveWarning((previous) => (previous ? `${warned} ${previous}` : warned));
   };
 
   async function moveToChosenRoom() {
@@ -814,6 +865,11 @@ export default function SchedulePage() {
     subjects(placement, mode).some((option) => option.id === selectedId),
   );
 
+  const teacherScore = evaluation.data?.teachers.find((own) => own.teacher_id === selectedId) ?? {
+    score: 0,
+    hard_violations: 0,
+  };
+
   return (
     <>
       <h1>{s.schedule.title}</h1>
@@ -832,10 +888,30 @@ export default function SchedulePage() {
         {weekPicker}
       </div>
       <p className="count">{summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
+      {evaluation.data && anyWindows && (
+        <p className="count">
+          {s.schedule.availability.score(evaluation.data.score, evaluation.data.hard_violations)}
+          {mode === "nastavnik" && (
+            <> · {s.schedule.availability.teacherScore(teacherScore.score, teacherScore.hard_violations)}</>
+          )}
+        </p>
+      )}
       {movable && <p className="message">{week === null ? s.schedule.dragHint : s.schedule.makeup.dragHint}</p>}
       <Legend placements={placements} />
+      {mode === "nastavnik" && (windows.get(selectedId)?.size ?? 0) > 0 && (
+        <div className="legend">
+          <span>{s.schedule.availability.legend}</span>
+          {MARKED.map((state) => (
+            <span key={state} className="legend-item">
+              <span className={`swatch cell-${state}`}>{s.availability.glyphs[state]}</span>
+              {s.availability.states[state]}
+            </span>
+          ))}
+        </div>
+      )}
       {moveBar}
       <Grid
+        windows={week === null ? windows : undefined}
         schedule={schedule.data}
         placements={placements}
         rooms={rooms.data ?? []}
