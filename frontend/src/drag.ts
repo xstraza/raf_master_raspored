@@ -4,11 +4,12 @@ const DRAG_THRESHOLD = 4;
 /**
  * Prati prevlačenje od pritiska do puštanja. Prevlačenje počinje tek kad se
  * miš pomeri nekoliko piksela, pa klik na vezu u času ostaje klik. Escape ili
- * prekid pokazivača prekidaju prevlačenje.
+ * prekid pokazivača prekidaju prevlačenje. `click` se javlja kad se miš pusti
+ * a da prevlačenje nije ni počelo.
  */
 export function trackDrag(
   start: { clientX: number; clientY: number },
-  handlers: { move: (x: number, y: number) => void; drop: () => void; cancel: () => void },
+  handlers: { move: (x: number, y: number) => void; drop: () => void; cancel: () => void; click?: () => void },
 ): void {
   let started = false;
 
@@ -32,7 +33,10 @@ export function trackDrag(
 
   function onPointerUp() {
     stop();
-    if (!started) return;
+    if (!started) {
+      handlers.click?.();
+      return;
+    }
     // Posle prevlačenja klik ne sme da otvori vezu na kojoj je miš pušten.
     const swallow = (event: MouseEvent) => {
       event.preventDefault();

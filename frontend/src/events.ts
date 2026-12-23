@@ -37,6 +37,39 @@ export function takenRooms(occupancy: Span[], day: number, start: number, durati
   return taken;
 }
 
+/** Slotovi jednog dana u kojima je učionica zauzeta. */
+export function takenSlots(occupancy: Span[], roomId: number, day: number): Set<number> {
+  const taken = new Set<number>();
+  for (const span of occupancy) {
+    if (span.room.id !== roomId || span.day !== day) continue;
+    for (let slot = span.start_slot; slot < span.start_slot + span.duration_slots; slot++) taken.add(slot);
+  }
+  return taken;
+}
+
+/** Slobodni slotovi oko jednog slota, od prvog do poslednjeg. */
+export type FreeRange = { from: number; to: number };
+
+/** Dokle se od slota može crtati a da se ne dodirne ništa zauzeto. Ništa ako je sam slot zauzet. */
+export function freeRange(taken: Set<number>, slot: number, slotsPerDay: number): FreeRange | null {
+  if (slot < 0 || slot >= slotsPerDay || taken.has(slot)) return null;
+  let from = slot;
+  let to = slot;
+  while (from > 0 && !taken.has(from - 1)) from--;
+  while (to < slotsPerDay - 1 && !taken.has(to + 1)) to++;
+  return { from, to };
+}
+
+/**
+ * Nacrtan događaj: od slota na kom je pritisnuto do slota pod pokazivačem, u bilo kom
+ * smeru, ali samo unutar slobodnog opsega.
+ */
+export function paintSpan(pressed: number, current: number, range: FreeRange): { start_slot: number; duration_slots: number } {
+  const start = Math.max(range.from, Math.min(pressed, current));
+  const end = Math.min(range.to, Math.max(pressed, current));
+  return { start_slot: start, duration_slots: end - start + 1 };
+}
+
 /**
  * Prvi slobodan slot: redom po danima, pa po slotovima od `fromSlot`, pa po učionicama.
  * Ništa ako su sve zadate učionice zauzete u svim zadatim danima.
