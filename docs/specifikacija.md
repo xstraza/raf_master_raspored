@@ -129,6 +129,7 @@ Dostupnost nastavnika:
 - U prikazu rasporeda po nastavniku mreža je osenčena prema dostupnosti, a čas u ćeliji „ne može” je označen kao greška. Dok se čas drži, senči se mreža njegovog nastavnika. Pomeranje u ćeliju „ne može” se ne odbija, nego se prikazuje upozorenje.
 - Uz mrežu se čuva beleška, u koju administrator prenosi izvorni odgovor nastavnika, i oznaka „bez ograničenja”, koja razlikuje nastavnika bez želja od nastavnika koji još nije unet.
 - Mreža se čuva kao tip ograničenja „vremenski prozor” (`time_window`): najviše tri primerka po nastavniku, po jedan za „ne može”, „radije ne” i „želi”, svaki sa spiskom ćelija. Tip je predviđen i za učionice i grupe studenata.
+- Dostupnost važi za jedan semestar, ali može da se preuzme iz drugog semestra sa istom mrežom termina. Preuzimanje za ceo semestar ne dira nastavnike koji su već uneti, a preuzimanje za jednog nastavnika zamenjuje njegov unos. Preuzet unos je „preuzet, nije potvrđen” dok ga administrator ne potvrdi ili ne izmeni.
 - Dostupnost se koristi samo za tipsku nedelju. Raspored po datumima je ne gleda.
 
 ### 4.5 Generisanje rasporeda

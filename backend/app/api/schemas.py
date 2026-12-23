@@ -446,6 +446,8 @@ class AvailabilityOut(BaseModel):
     note: str
     # Nastavnik je obrađen i nema ograničenja, za razliku od nastavnika koji još nije unet.
     no_restrictions: bool
+    # Unos je preuzet iz drugog semestra i još nije potvrđen. Čuvanje mreže ga potvrđuje.
+    unconfirmed: bool
 
 
 class AvailabilityIn(BaseModel):
@@ -530,3 +532,15 @@ class EvaluationOut(BaseModel):
     violations: list[ViolationOut]
     # Samo nastavnici koji imaju bar jedan prekršaj.
     teachers: list[TeacherScoreOut]
+
+
+class AvailabilityCopy(BaseModel):
+    from_semester_id: int
+    # Bez nastavnika se preuzima za sve koji još nisu uneti. Sa nastavnikom se njegov unos zamenjuje.
+    teacher_id: int | None = None
+
+
+class AvailabilityCopyOut(BaseModel):
+    copied: int
+    # Nastavnici koji su već uneti, pa nisu dirani.
+    skipped: int

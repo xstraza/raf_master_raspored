@@ -1474,3 +1474,29 @@ button.link {
   font-style: normal;
   font-weight: 600;
 }
+
+.availability-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.availability-summary p {
+  margin: 0;
+}
+
+.entry-unconfirmed {
+  color: #7a5200;
+}
+
+.availability-copy {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.availability-copy select {
+  min-width: 10rem;
+}
