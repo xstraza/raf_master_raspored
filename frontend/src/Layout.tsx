@@ -10,6 +10,7 @@ const links = [
   { to: "/ucionice", label: s.nav.rooms },
   { to: "/grupe", label: s.nav.groups },
   { to: "/raspodela", label: s.nav.allocations },
+  { to: "/dostupnost", label: s.nav.availability },
   { to: "/raspored", label: s.nav.schedule },
   { to: "/otkazani-casovi", label: s.nav.changes },
 ];

@@ -2,14 +2,23 @@
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.api.errors import get_or_404
-from app.api.schemas import AvailabilityIn, AvailabilityOut, ConstraintOut
-from app.constraints import InvalidConstraint, new_constraint, time_window
+from app.api.schemas import (
+    AvailabilityClass,
+    AvailabilityFinding,
+    AvailabilityIn,
+    AvailabilityOut,
+    AvailabilityOverviewOut,
+    ConstraintOut,
+    TeacherAvailabilityOut,
+    TeacherRef,
+)
+from app.constraints import InvalidConstraint, feasibility, new_constraint, time_window
 from app.constraints.time_window import DEFAULT_PRIORITY, Kind
 from app.db import get_session
-from app.models import ChangeLog, Constraint, Semester, Teacher
+from app.models import Allocation, ChangeLog, ClassSession, Constraint, Semester, Teacher
 
 router = APIRouter(tags=["ograničenja"])
 
@@ -52,6 +61,70 @@ def list_constraints(semester_id: int, session: Session = Depends(get_session)):
     return session.scalars(
         select(Constraint).where(Constraint.semester_id == semester_id).order_by(Constraint.id)
     ).all()
+
+
+@router.get("/semesters/{semester_id}/availability", response_model=AvailabilityOverviewOut)
+def availability_overview(semester_id: int, session: Session = Depends(get_session)):
+    """Dostupnost nastavnika koji u semestru imaju čas. Nastavnici sa greškom su prvi, pa oni sa upozorenjem."""
+    semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
+    class_sessions = session.scalars(
+        select(ClassSession)
+        .join(ClassSession.allocation)
+        .where(Allocation.semester_id == semester_id)
+        .options(selectinload(ClassSession.teacher), selectinload(ClassSession.allocation).selectinload(Allocation.course))
+        .order_by(ClassSession.id)
+    ).all()
+    # Čas pripada onome ko ga drži, a to ne mora da bude nastavnik iz raspodele.
+    classes: dict[Teacher, list[ClassSession]] = {}
+    for class_session in class_sessions:
+        classes.setdefault(class_session.teacher, []).append(class_session)
+
+    windows: dict[int, dict[Kind, Constraint]] = {}
+    for row in session.scalars(
+        select(Constraint).where(Constraint.semester_id == semester_id, Constraint.type == time_window.NAME)
+    ):
+        windows.setdefault(row.parameters["subject_id"], {})[Kind(row.parameters["kind"])] = row
+
+    teachers = []
+    for teacher, own in classes.items():
+        availability = availability_out(teacher.id, windows.get(teacher.id, {}))
+        found = feasibility.findings(
+            semester.days,
+            semester.slots_per_day,
+            {tuple(cell) for cell in availability.unavailable},
+            {tuple(cell) for cell in availability.prefer},
+            [class_session.duration_slots for class_session in own],
+        )
+        teachers.append(
+            TeacherAvailabilityOut(
+                teacher=TeacherRef.model_validate(teacher),
+                load_slots=sum(class_session.duration_slots for class_session in own),
+                classes=[
+                    AvailabilityClass(
+                        id=class_session.id,
+                        course=class_session.allocation.course.name,
+                        class_type=class_session.allocation.class_type,
+                        duration_slots=class_session.duration_slots,
+                    )
+                    for class_session in own
+                ],
+                availability=availability,
+                findings=[AvailabilityFinding(level=f.level, message=f.message) for f in found],
+            )
+        )
+
+    def order(row: TeacherAvailabilityOut):
+        levels = {finding.level for finding in row.findings}
+        severity = 0 if feasibility.ERROR in levels else 1 if feasibility.WARNING in levels else 2
+        return severity, row.teacher.last_name, row.teacher.first_name, row.teacher.id
+
+    return AvailabilityOverviewOut(
+        days=semester.days,
+        first_slot_start=semester.first_slot_start,
+        slots_per_day=semester.slots_per_day,
+        slot_minutes=semester.slot_minutes,
+        teachers=sorted(teachers, key=order),
+    )
 
 
 @router.get("/semesters/{semester_id}/teachers/{teacher_id}/availability", response_model=AvailabilityOut)

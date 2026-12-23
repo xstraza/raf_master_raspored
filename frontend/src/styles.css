@@ -1259,3 +1259,196 @@ main:has(.day-view) {
 .status.made_up {
   background: #d9f0dd;
 }
+
+/* Dostupnost nastavnika. Stanje ćelije nosi i znak, da ne zavisi samo od boje. */
+.cell-free {
+  background: white;
+}
+
+.cell-unavailable {
+  background: #e7a9a9;
+  color: #5c1010;
+}
+
+.cell-avoid {
+  background: #f3dc9c;
+  color: #5a4300;
+}
+
+.cell-prefer {
+  background: #b3dcb9;
+  color: #14451d;
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  text-decoration: underline;
+}
+
+.availability-list td {
+  vertical-align: middle;
+}
+
+.mini-grid {
+  display: grid;
+  gap: 1px;
+  width: 4.5rem;
+  padding: 1px;
+  background: var(--line);
+}
+
+.mini-grid span {
+  height: 4px;
+}
+
+.entry-status {
+  white-space: nowrap;
+}
+
+.entry-none {
+  color: var(--muted);
+}
+
+.findings {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
+}
+
+.finding-error {
+  color: var(--danger);
+}
+
+.finding-warning {
+  color: #7a5200;
+}
+
+.availability h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.availability h3 {
+  margin: 1rem 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.availability-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2rem;
+  align-items: flex-start;
+}
+
+.availability-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.availability-tools .segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.availability-tools .swatch {
+  border: 1px solid var(--line);
+}
+
+.availability-grid {
+  width: auto;
+  border-collapse: separate;
+  border-spacing: 2px;
+  user-select: none;
+}
+
+.availability-grid th,
+.availability-grid td {
+  position: static;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.availability-grid tbody tr:hover {
+  background: none;
+}
+
+.availability-grid th button {
+  width: 100%;
+  border-color: transparent;
+  font-weight: 600;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.availability-grid th button:hover {
+  border-color: var(--line);
+}
+
+.availability-grid .cell {
+  display: block;
+  width: 6.5rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 3px;
+  font-weight: 600;
+  touch-action: none;
+}
+
+.availability-grid .cell:hover {
+  border-color: var(--accent);
+}
+
+.availability-grid .cell.cell-free:hover {
+  background: white;
+}
+
+.availability-grid .cell.cell-unavailable:hover {
+  background: #e7a9a9;
+}
+
+.availability-grid .cell.cell-avoid:hover {
+  background: #f3dc9c;
+}
+
+.availability-grid .cell.cell-prefer:hover {
+  background: #b3dcb9;
+}
+
+.availability-side {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 16rem;
+  max-width: 26rem;
+}
+
+.availability-side textarea {
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  color: var(--text);
+  resize: vertical;
+}
+
+.availability-save {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.availability-classes {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
