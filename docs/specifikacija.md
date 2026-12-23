@@ -149,6 +149,7 @@ Dostupnost nastavnika:
   - sat: spisak svih časova u tom satu i spisak slobodnih učionica.
 - U zbirnom prikazu raspored se filtrira po studijskom programu i godini. Časovi koji ne odgovaraju filteru su prigušeni, ali se ne kriju, jer i dalje zauzimaju učionicu.
 - U prikazu dana čas se prevlačenjem pomera u drugi sat i drugu učionicu odjednom, a zadržavanjem nad karticom dana u drugi dan. Zauzet nastavnik, grupa ili učionica se odbija. Učionica drugog tipa je samo upozorenje.
+- Osa mreže je označena punim satima (09:00, 10:00), iako nastava počinje petnaest minuta kasnije. Vreme časa se prikazuje tačno, na primer 09:15–12:00.
 - U svim prikazima boja časa kaže čiji je: nijansa je studijski program, a svetlina godina. Čas više programa ili godina je prugast. Ponovci se pri tome ne računaju, osim kad na času nema drugih grupa; tada boju određuju program i semestar predmeta. Predavanja imaju debelu levu ivicu.
 - Korisnik može ručno da pomeri čas u drugi termin ili učionicu. Kad postoji evaluator, pomeranje u tipskoj nedelji se ne blokira, nego se prekršena ograničenja prikazuju. Do tada se zauzet termin odbija. U rasporedu po datumima preklapanje se uvek odbija (odeljak 4.8).
 - Čas se pomera prevlačenjem u prikazu po grupi i po nastavniku. Termin u kom je nastavnik ili neka grupa časa već zauzeta se odbija. Ako je u novom terminu zauzeta samo učionica, korisnik bira jednu od slobodnih učionica. Pomeranje se odmah čuva i može da se poništi. *Prvi korak, dok ne postoji evaluator.*

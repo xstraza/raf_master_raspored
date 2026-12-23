@@ -25,7 +25,7 @@ import {
 } from "../availability";
 import { Field, FormDialog, numberOrNull } from "../components";
 import { s } from "../strings";
-import { clock, slotMinute } from "../time";
+import { clock, slotLabel, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
 import { semesterLabel } from "./AllocationsPage";
 
@@ -335,8 +335,12 @@ function TeacherGrid({
               {slots(grid).map((slot) => (
                 <tr key={slot}>
                   <th>
-                    <button type="button" title={t.wholeSlot} onClick={() => change(paintSlot(marks, grid, slot, tool))}>
-                      {clock(slotMinute(grid, slot))}
+                    <button
+                      type="button"
+                      title={t.wholeSlotAt(clock(slotMinute(grid, slot)), clock(slotMinute(grid, slot + 1)))}
+                      onClick={() => change(paintSlot(marks, grid, slot, tool))}
+                    >
+                      {slotLabel(grid, slot)}
                     </button>
                   </th>
                   {grid.days.map((day) => {
