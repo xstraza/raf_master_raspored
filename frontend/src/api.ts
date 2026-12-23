@@ -198,8 +198,10 @@ export type Availability = {
   /** Izvorni odgovor nastavnika. */
   note: string;
   no_restrictions: boolean;
+  /** Unos je preuzet iz drugog semestra i još nije potvrđen. Čuvanje ga potvrđuje. */
+  unconfirmed: boolean;
 };
-export type AvailabilityInput = Omit<Availability, "teacher_id" | "entered">;
+export type AvailabilityInput = Omit<Availability, "teacher_id" | "entered" | "unconfirmed">;
 
 export type AvailabilityFinding = { level: "error" | "warning"; message: string };
 
@@ -334,6 +336,12 @@ export const api = {
   setNoMakeup: (changeId: number, no_makeup: boolean) =>
     patch<OccurrenceChange>(`/api/occurrence-changes/${changeId}`, { no_makeup }),
   availability: (semesterId: number) => get<AvailabilityOverview>(`/api/semesters/${semesterId}/availability`),
+  /** Bez nastavnika preuzima za sve koji nisu uneti. Sa nastavnikom zamenjuje njegov unos. */
+  copyAvailability: (semesterId: number, from_semester_id: number, teacher_id: number | null = null) =>
+    post<{ copied: number; skipped: number }>(`/api/semesters/${semesterId}/availability/copy`, {
+      from_semester_id,
+      teacher_id,
+    }),
   evaluation: (versionId: number) => get<Evaluation>(`/api/schedule-versions/${versionId}/evaluation`),
   setAvailability: (semesterId: number, teacherId: number, input: AvailabilityInput) =>
     send<Availability>("PUT", `/api/semesters/${semesterId}/teachers/${teacherId}/availability`, input),

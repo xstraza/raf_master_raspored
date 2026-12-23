@@ -96,9 +96,14 @@ describe("mreža dostupnosti", () => {
   });
 
   test("stanje unosa", () => {
-    expect(statusOf({ entered: false, no_restrictions: false })).toBe("none");
-    expect(statusOf({ entered: true, no_restrictions: false })).toBe("entered");
-    expect(statusOf({ entered: true, no_restrictions: true })).toBe("no_restrictions");
+    const entry = { entered: true, no_restrictions: false, unconfirmed: false };
+
+    expect(statusOf({ ...entry, entered: false })).toBe("none");
+    expect(statusOf(entry)).toBe("entered");
+    expect(statusOf({ ...entry, no_restrictions: true })).toBe("no_restrictions");
+    // Preuzet unos čeka potvrdu, i kad je „bez ograničenja”.
+    expect(statusOf({ ...entry, unconfirmed: true })).toBe("unconfirmed");
+    expect(statusOf({ ...entry, no_restrictions: true, unconfirmed: true })).toBe("unconfirmed");
   });
 
   test("serveru idu ćelije po stanju, a „bez ograničenja” samo uz praznu mrežu", () => {

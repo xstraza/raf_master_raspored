@@ -4,9 +4,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.errors import get_or_404
+from app.api.errors import Conflict, get_or_404
 from app.api.schemas import (
     AvailabilityClass,
+    AvailabilityCopy,
+    AvailabilityCopyOut,
     AvailabilityFinding,
     AvailabilityIn,
     AvailabilityOut,
@@ -45,6 +47,7 @@ def availability_out(teacher_id: int, windows: dict[Kind, Constraint]) -> Availa
         prefer_priority=priority(Kind.PREFER),
         note=entry.get("note", ""),
         no_restrictions=entry.get("no_restrictions", False),
+        unconfirmed=entry.get("unconfirmed", False),
     )
 
 
@@ -142,7 +145,10 @@ def get_availability(semester_id: int, teacher_id: int, session: Session = Depen
 def set_availability(
     semester_id: int, teacher_id: int, data: AvailabilityIn, session: Session = Depends(get_session)
 ):
-    """Zamenjuje celu mrežu nastavnika. Prazna mreža bez beleške i oznake briše unos."""
+    """Zamenjuje celu mrežu nastavnika. Prazna mreža bez beleške i oznake briše unos.
+
+    Čuvanje potvrđuje unos koji je preuzet iz drugog semestra.
+    """
     semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
     get_or_404(session, Teacher, teacher_id, "Nastavnik ne postoji.")
     before = availability_out(teacher_id, time_window.teacher_windows(session, semester_id, teacher_id))
@@ -179,6 +185,69 @@ def set_availability(
     )
     session.commit()
     return after
+
+
+GRID = ("days", "first_slot_start", "slots_per_day", "slot_minutes")
+
+
+@router.post("/semesters/{semester_id}/availability/copy", response_model=AvailabilityCopyOut)
+def copy_availability(semester_id: int, data: AvailabilityCopy, session: Session = Depends(get_session)):
+    """Preuzima dostupnost iz drugog semestra. Preuzet unos čeka potvrdu.
+
+    Bez nastavnika preuzima za sve koji u ovom semestru još nisu uneti, a unete ne dira.
+    Sa nastavnikom zamenjuje njegov unos.
+    """
+    target = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
+    source = session.get(Semester, data.from_semester_id)
+    if source is None or source.id == target.id:
+        raise HTTPException(status_code=422, detail="Izaberite drugi semestar iz kog se preuzima.")
+    if any(getattr(source, field) != getattr(target, field) for field in GRID):
+        raise Conflict("Semestri nemaju istu mrežu termina, pa dostupnost ne može da se preuzme.")
+
+    def windows(semester: Semester) -> dict[int, list[Constraint]]:
+        rows = session.scalars(
+            select(Constraint)
+            .where(Constraint.semester_id == semester.id, Constraint.type == time_window.NAME)
+            .order_by(Constraint.id)
+        )
+        by_teacher: dict[int, list[Constraint]] = {}
+        for row in rows:
+            by_teacher.setdefault(row.parameters["subject_id"], []).append(row)
+        return by_teacher
+
+    available, entered = windows(source), windows(target)
+    if data.teacher_id is not None:
+        if data.teacher_id not in available:
+            raise Conflict("Nastavnik nema unetu dostupnost u izabranom semestru.")
+        available = {data.teacher_id: available[data.teacher_id]}
+        time_window.delete_teacher_windows(session, data.teacher_id, target.id)
+        entered.pop(data.teacher_id, None)
+
+    copied = 0
+    try:
+        for teacher_id, rows in available.items():
+            if teacher_id in entered:
+                continue
+            for row in rows:
+                parameters = dict(row.parameters)
+                if parameters["kind"] == Kind.UNAVAILABLE:
+                    parameters["unconfirmed"] = True
+                session.add(new_constraint(session, target, time_window.NAME, parameters, row.weight, row.is_hard))
+            copied += 1
+    except InvalidConstraint as error:
+        session.rollback()
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+    session.add(
+        ChangeLog(
+            entity="availability",
+            entity_id=data.teacher_id,
+            action="copy",
+            details={"semester_id": target.id, "from_semester_id": source.id, "teachers": copied},
+        )
+    )
+    session.commit()
+    return AvailabilityCopyOut(copied=copied, skipped=len(available) - copied)
 
 
 @router.get("/schedule-versions/{version_id}/evaluation", response_model=EvaluationOut)

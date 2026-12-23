@@ -7,6 +7,7 @@ import {
   type AvailabilityFinding,
   type AvailabilityOverview,
   type Cell,
+  type Semester,
   type TeacherAvailability,
 } from "../api";
 import {
@@ -22,7 +23,7 @@ import {
   type CellState,
   type Marks,
 } from "../availability";
-import { Field, numberOrNull } from "../components";
+import { Field, FormDialog, numberOrNull } from "../components";
 import { s } from "../strings";
 import { clock, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
@@ -65,12 +66,60 @@ function Findings({ findings }: { findings: AvailabilityFinding[] }) {
   );
 }
 
-function Overview({ data, onOpen }: { data: AvailabilityOverview; onOpen: (teacherId: number) => void }) {
+function Overview({
+  semesterId,
+  sources,
+  data,
+  onOpen,
+  onCopied,
+}: {
+  semesterId: number;
+  /** Semestri iz kojih može da se preuzme. */
+  sources: Semester[];
+  data: AvailabilityOverview;
+  onOpen: (teacherId: number) => void;
+  onCopied: () => void;
+}) {
+  const [copying, setCopying] = useState(false);
+  const [sourceId, setSourceId] = useState(sources[0]?.id ?? 0);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  async function copy() {
+    const result = await api.copyAvailability(semesterId, sourceId);
+    setCopied(t.copy.done(result.copied, result.skipped));
+    setCopying(false);
+    onCopied();
+  }
+
   if (data.teachers.length === 0) return <p className="message">{t.noTeachers}</p>;
-  const done = data.teachers.filter((row) => row.availability.entered).length;
+  const statuses = data.teachers.map((row) => statusOf(row.availability));
+  const waiting = statuses.filter((status) => status === "unconfirmed").length;
+  const done = statuses.filter((status) => status !== "none").length - waiting;
   return (
     <>
-      <p className="count">{t.progress(done, data.teachers.length)}</p>
+      <div className="availability-summary">
+        <p className="count">{t.progress(done, data.teachers.length, waiting)}</p>
+        {sources.length > 0 && (
+          <button type="button" onClick={() => setCopying(true)}>
+            {t.copy.action}
+          </button>
+        )}
+        {copied && <p className="message">{copied}</p>}
+      </div>
+      {copying && (
+        <FormDialog title={t.copy.title} onSave={copy} onClose={() => setCopying(false)}>
+          <p className="wide">{t.copy.hint}</p>
+          <Field label={t.copy.from}>
+            <select value={sourceId} onChange={(event) => setSourceId(Number(event.target.value))}>
+              {sources.map((semester) => (
+                <option key={semester.id} value={semester.id}>
+                  {semesterLabel(semester)}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </FormDialog>
+      )}
       <table className="availability-list">
         <thead>
           <tr>
@@ -122,12 +171,14 @@ function Overview({ data, onOpen }: { data: AvailabilityOverview; onOpen: (teach
 /** Mreža jednog nastavnika. Izmene su lokalne dok se ne sačuvaju. */
 function TeacherGrid({
   semesterId,
+  sources,
   grid,
   row,
   onSaved,
   onBack,
 }: {
   semesterId: number;
+  sources: Semester[];
   grid: AvailabilityOverview;
   row: TeacherAvailability;
   onSaved: () => void;
@@ -144,6 +195,34 @@ function TeacherGrid({
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sourceId, setSourceId] = useState(sources[0]?.id ?? 0);
+  const unconfirmed = row.availability.unconfirmed;
+
+  // Posle preuzimanja iz drugog semestra stiže nov unos sa servera i zamenjuje ono što je na ekranu.
+  const loaded = useRef(row.availability);
+  useEffect(() => {
+    if (loaded.current === row.availability || dirty) return;
+    loaded.current = row.availability;
+    setMarks(marksOf(row.availability));
+    setAvoidPriority(row.availability.avoid_priority);
+    setPreferPriority(row.availability.prefer_priority);
+    setNote(row.availability.note);
+    setNoRestrictions(row.availability.no_restrictions);
+  }, [row.availability, dirty]);
+
+  async function copyOne() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.copyAvailability(semesterId, sourceId, row.teacher.id);
+      setDirty(false);
+      onSaved();
+    } catch (caught) {
+      setError(caught instanceof ApiError && caught.message ? caught.message : s.saveError);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const shown = drag ? paintRect(marks, grid, drag.from, drag.to, tool) : marks;
 
@@ -292,6 +371,7 @@ function TeacherGrid({
           </table>
         </div>
         <div className="availability-side">
+          {unconfirmed && <p className="message warning">{t.copy.unconfirmed}</p>}
           <Findings findings={row.findings} />
           {dirty && row.findings.length > 0 && <p className="message">{t.staleFindings}</p>}
           <Field label={t.avoidPriority}>
@@ -331,12 +411,28 @@ function TeacherGrid({
             {t.noRestrictions}
           </label>
           <div className="availability-save">
-            <button type="button" className="primary" onClick={save} disabled={busy || !dirty}>
-              {s.save}
+            <button type="button" className="primary" onClick={save} disabled={busy || (!dirty && !unconfirmed)}>
+              {unconfirmed && !dirty ? t.copy.confirm : s.save}
             </button>
-            <span className="message">{dirty ? t.unsaved : t.saved}</span>
+            <span className="message">{dirty ? t.unsaved : unconfirmed ? t.copy.waiting : t.saved}</span>
           </div>
           {error && <p className="message error">{error}</p>}
+          {sources.length > 0 && (
+            <div className="availability-copy">
+              <Field label={t.copy.one}>
+                <select value={sourceId} onChange={(event) => setSourceId(Number(event.target.value))}>
+                  {sources.map((semester) => (
+                    <option key={semester.id} value={semester.id}>
+                      {semesterLabel(semester)}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <button type="button" onClick={copyOne} disabled={busy}>
+                {row.availability.entered ? t.copy.oneReplace : t.copy.oneAction}
+              </button>
+            </div>
+          )}
           <h3>{t.classes(row.load_slots)}</h3>
           <ul className="availability-classes">
             {row.classes.map((item) => (
@@ -366,6 +462,8 @@ export default function AvailabilityPage() {
     [semesterId],
   );
   const selected = overview.data?.teachers.find((row) => row.teacher.id === teacherId) ?? null;
+
+  const sources = (semesters.data ?? []).filter((semester) => semester.id !== semesterId);
 
   function open(id: number | null) {
     setParams(id === null ? {} : { [TEACHER_PARAM]: String(id) });
@@ -404,13 +502,23 @@ export default function AvailabilityPage() {
         <TeacherGrid
           key={selected.teacher.id}
           semesterId={semesterId}
+          sources={sources}
           grid={overview.data}
           row={selected}
           onSaved={overview.reload}
           onBack={() => open(null)}
         />
       )}
-      {overview.data && !selected && <Overview data={overview.data} onOpen={open} />}
+      {overview.data && semesterId !== null && !selected && (
+        <Overview
+          key={semesterId}
+          semesterId={semesterId}
+          sources={sources}
+          data={overview.data}
+          onOpen={open}
+          onCopied={overview.reload}
+        />
+      )}
     </>
   );
 }

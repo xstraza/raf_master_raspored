@@ -44,7 +44,8 @@ export const s = {
   availability: {
     title: "Dostupnost nastavnika",
     noTeachers: "Nijedan nastavnik nema čas u ovom semestru.",
-    progress: (done: number, total: number) => `Uneto: ${done} od ${total} nastavnika`,
+    progress: (done: number, total: number, unconfirmed: number) =>
+      `Uneto: ${done} od ${total} nastavnika` + (unconfirmed > 0 ? ` · Čeka potvrdu: ${unconfirmed}` : ""),
     teacher: "Nastavnik",
     load: "Nastava",
     hours: (slots: number) => `${slots} č`,
@@ -54,7 +55,26 @@ export const s = {
     states: { free: "Slobodno", unavailable: "Ne može", avoid: "Radije ne", prefer: "Želi" },
     // Znak u ćeliji, da stanje ne zavisi samo od boje.
     glyphs: { free: "", unavailable: "✕", avoid: "–", prefer: "✓" },
-    statuses: { none: "Nije uneto", entered: "Uneto", no_restrictions: "Bez ograničenja" },
+    statuses: {
+      none: "Nije uneto",
+      unconfirmed: "Preuzeto, nije potvrđeno",
+      entered: "Uneto",
+      no_restrictions: "Bez ograničenja",
+    },
+    copy: {
+      action: "Preuzmi iz drugog semestra",
+      title: "Preuzimanje dostupnosti",
+      hint: "Nastavnici koji u ovom semestru još nisu uneti dobijaju mrežu, prioritete i belešku iz izabranog semestra. Već uneti nastavnici se ne menjaju. Preuzet unos čeka potvrdu.",
+      from: "Iz semestra",
+      done: (copied: number, skipped: number) =>
+        `Preuzeto nastavnika: ${copied}.` + (skipped > 0 ? ` Već uneto, pa preskočeno: ${skipped}.` : ""),
+      one: "Preuzmi mrežu ovog nastavnika iz",
+      oneAction: "Preuzmi",
+      oneReplace: "Preuzmi i zameni unos",
+      unconfirmed: "Unos je preuzet iz drugog semestra. Proverite ga, pa potvrdite ili izmenite i sačuvajte.",
+      confirm: "Potvrdi",
+      waiting: "Čeka potvrdu.",
+    },
     levels: { error: "Greška", warning: "Upozorenje" },
     tool: "Stanje kojim se boji",
     hint: "Izaberite stanje, pa prevucite preko ćelija. Klik na dan ili na vreme boji ceo dan ili isto vreme u svim danima.",

@@ -74,10 +74,13 @@ export function invert(marks: Marks, grid: GridSize): Marks {
   return next;
 }
 
-export type EntryStatus = "none" | "entered" | "no_restrictions";
+export type EntryStatus = "none" | "unconfirmed" | "entered" | "no_restrictions";
 
-export function statusOf(availability: Pick<Availability, "entered" | "no_restrictions">): EntryStatus {
+export function statusOf(
+  availability: Pick<Availability, "entered" | "no_restrictions" | "unconfirmed">,
+): EntryStatus {
   if (!availability.entered) return "none";
+  if (availability.unconfirmed) return "unconfirmed";
   return availability.no_restrictions ? "no_restrictions" : "entered";
 }
 

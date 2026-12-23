@@ -2,7 +2,7 @@
 
 Subjekat je za sada samo nastavnik. Nastavnik u semestru ima najviše tri primerka, po jedan
 za svaku vrstu prozora. Primerak „ne može” postoji čim je za nastavnika išta uneto, makar i
-bez ćelija, i nosi belešku i oznaku „bez ograničenja”.
+bez ćelija, i nosi belešku, oznaku „bez ograničenja” i oznaku da je unos preuzet a nije potvrđen.
 """
 
 import enum
@@ -40,6 +40,8 @@ class Parameters(BaseModel):
     cells: list[Cell]
     note: str = Field(default="", max_length=NOTE_LENGTH)
     no_restrictions: bool = False
+    # Unos je preuzet iz drugog semestra i administrator ga još nije potvrdio.
+    unconfirmed: bool = False
 
 
 def check(session: Session, semester: Semester, parameters: dict, weight: int, is_hard: bool) -> dict:

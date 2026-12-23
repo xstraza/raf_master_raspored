@@ -26,6 +26,7 @@ EMPTY = {
     "prefer_priority": 3,
     "note": "",
     "no_restrictions": False,
+    "unconfirmed": False,
 }
 
 
@@ -54,7 +55,7 @@ def test_grid_is_saved_and_read_back(client, winter, teacher):
     response = client.put(url(winter, teacher), json=GRID)
 
     assert response.status_code == 200
-    assert response.json() == {"teacher_id": teacher.id, "entered": True, **GRID}
+    assert response.json() == {"teacher_id": teacher.id, "entered": True, "unconfirmed": False, **GRID}
     assert client.get(url(winter, teacher)).json() == response.json()
 
 
@@ -127,7 +128,7 @@ def test_invalid_grid_is_refused_and_nothing_changes(client, session, winter, te
     client.put(url(winter, teacher), json=GRID)
 
     assert client.put(url(winter, teacher), json=grid).status_code == 422
-    assert client.get(url(winter, teacher)).json() == {"teacher_id": teacher.id, "entered": True, **GRID}
+    assert client.get(url(winter, teacher)).json() == {"teacher_id": teacher.id, "entered": True, "unconfirmed": False, **GRID}
 
 
 def test_unknown_semester_or_teacher_is_not_found(client, winter, teacher):
@@ -180,6 +181,7 @@ def test_constraints_of_a_semester_are_listed(client, winter, teacher):
         "cells": [[0, 0], [0, 1], [2, 0]],
         "note": GRID["note"],
         "no_restrictions": False,
+        "unconfirmed": False,
     }
     assert client.get("/api/semesters/0/constraints").status_code == 404
 
