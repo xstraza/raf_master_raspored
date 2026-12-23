@@ -262,7 +262,7 @@ export const s = {
       addHint: "Novi događaj se postavlja na prvi slobodan termin. Klik na događaj u rasporedu otvara njegove podatke.",
       undo: (title: string) => `Poništi poslednju izmenu događaja (${title})`,
       paintHint:
-        "Novi događaj se crta po praznim terminima: pritisnite na početak i povucite do kraja, ili kliknite za jedan čas. Naziv se upisuje posle. Događaj se pomera prevlačenjem.",
+        "Novi događaj se crta po praznim terminima: pritisnite na početak i povucite do kraja, ili kliknite za jedan čas. Naziv se upisuje posle. Događaj se pomera prevlačenjem, a trajanje mu se menja povlačenjem ivice.",
     },
     cancel: {
       action: "Otkaži termin",

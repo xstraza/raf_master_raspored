@@ -16,8 +16,10 @@ import {
   NEW_EVENT_ID,
   occupancyOf,
   paintSpan,
+  resizeSpan,
   takenSlots,
   withDraft,
+  type Edge,
   type EventDraft,
 } from "../events";
 import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
@@ -27,7 +29,7 @@ import { clock, slotLabel, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
-import { DayGrid, DayTabs, HourPanel, type DragDays, type MoveEvent, type MoveInRoom } from "./DayView";
+import { DayGrid, DayTabs, EventHandles, HourPanel, type DragDays, type MoveEvent, type MoveInRoom } from "./DayView";
 import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
 import { EVENT_ANCHOR, EventList, EventPopover, eventTime } from "./Events";
 import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice } from "./Pending";
@@ -306,6 +308,8 @@ function Grid({
   const [painted, setPainted] = useState<{ day: number; start_slot: number; duration_slots: number } | null>(null);
   // Događaj koji se drži, i termin nad kojim je.
   const [eventDrag, setEventDrag] = useState<{ event: Event; target: Target | null } | null>(null);
+  // Događaj kome se povlači ivica, sa trajanjem koje bi imao da se miš pusti.
+  const [resized, setResized] = useState<{ id: number; start_slot: number; duration_slots: number } | null>(null);
   // Dok se čas drži, senči se mreža njegovog nastavnika. Inače, u prikazu po nastavniku, mreža izabranog.
   const shade = drag
     ? windows?.get(drag.placement.teacher.id)
@@ -400,6 +404,34 @@ function Grid({
     });
   }
 
+  /** Povlači početak ili kraj događaja. Ivica staje na susednom zauzetom terminu u toj učionici. */
+  function resizeEvent(pointer: ReactPointerEvent<HTMLElement>, event: Event, edge: Edge) {
+    const column = columns.current.get(event.day);
+    if (pointer.button !== 0 || !onEventMove || !column) return;
+    const own = blocker(event).id;
+    const others = [...placements, ...blockers].filter((other) => other.id !== own);
+    const range = freeRange(takenSlots(others, event.room.id, event.day), event.start_slot, schedule.slots_per_day);
+    if (!range) return;
+    let span = { start_slot: event.start_slot, duration_slots: event.duration_slots };
+
+    trackDrag(pointer, {
+      move(_x, y) {
+        const rect = column.getBoundingClientRect();
+        const boundary = Math.round(((y - rect.top) / rect.height) * schedule.slots_per_day);
+        span = resizeSpan(event, edge, boundary, range);
+        setResized({ id: event.id, ...span });
+      },
+      cancel() {
+        setResized(null);
+      },
+      drop() {
+        setResized(null);
+        if (span.start_slot === event.start_slot && span.duration_slots === event.duration_slots) return;
+        onEventMove(event, event.day, span.start_slot, event.room.id, span.duration_slots);
+      },
+    });
+  }
+
   /**
    * Crta nov događaj od slota na kom je pritisnuto. Raste samo do prvog zauzetog slota,
    * a na zauzetom slotu i na danu van semestra ne počinje. Klik bez povlačenja je jedan slot.
@@ -458,7 +490,7 @@ function Grid({
         </div>
       )}
     <div
-      className={`schedule${drag || painted || eventDrag ? " dragging" : ""}`}
+      className={`schedule${drag || painted || eventDrag || resized ? " dragging" : ""}`}
       style={{ gridTemplateColumns: `3.5rem repeat(${schedule.days.length}, minmax(0, 1fr))` }}
     >
       <div />
@@ -510,6 +542,7 @@ function Grid({
           ))}
           {events
             .filter((event) => event.day === day)
+            .map((saved) => (resized?.id === saved.id ? { ...saved, ...resized } : saved))
             .map((event) => (
               <button
                 key={`event-${event.id}`}
@@ -521,6 +554,11 @@ function Grid({
                 onClick={() => onEventClick?.(event)}
                 {...(event.id === activeEventId && { [EVENT_ANCHOR]: "" })}
               >
+                {onEventMove && (
+                  <EventHandles
+                    onGrab={(pointer, edge) => resizeEvent(pointer, events.find((own) => own.id === event.id)!, edge)}
+                  />
+                )}
                 <strong>{event.title || s.schedule.events.untitled}</strong>
                 <span className="block-kind">
                   {s.schedule.events.event} · {eventTime(schedule, event)}
@@ -869,20 +907,20 @@ export default function SchedulePage() {
   };
 
   /**
-   * Pomera događaj prevučen u rasporedu i čuva odmah. Događaj čiji je oblačić otvoren se ne
+   * Pomera događaj prevučen u rasporedu, ili mu menja trajanje, i čuva odmah. Događaj čiji je oblačić otvoren se ne
    * čuva, nego se pomera u poljima oblačića.
    */
-  const moveEvent: MoveEvent = async (event, day, start_slot, room_id) => {
+  const moveEvent: MoveEvent = async (event, day, start_slot, room_id, duration_slots = event.duration_slots) => {
     const date = weekDays.find((dated) => dated.day === day)?.date;
     const room = rooms.data?.find((candidate) => candidate.id === room_id);
     if (!date || !room) return;
     if (eventDraft && (eventDraft.id ?? NEW_EVENT_ID) === event.id) {
-      setEventDraft({ ...eventDraft, date, start_slot, room_id });
+      setEventDraft({ ...eventDraft, date, start_slot, duration_slots, room_id });
       return;
     }
     setMoveError(null);
     setMoveWarning(null);
-    const moved = { ...event, date, day, start_slot, room: { id: room.id, name: room.name } };
+    const moved = { ...event, date, day, start_slot, duration_slots, room: { id: room.id, name: room.name } };
     setEventShift({ base: data, event: moved });
     try {
       await api.updateEvent(event.id, inputOf(moved));

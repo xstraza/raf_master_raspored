@@ -161,3 +161,25 @@ export function eventDrop(
   if (target.day === event.day && target.slot === event.start_slot && target.roomId === event.room.id) return "same";
   return takenRooms(others, target.day, target.slot, event.duration_slots).has(target.roomId) ? "taken" : "move";
 }
+
+/** Ivica događaja koja se povlači: početak ili kraj. */
+export type Edge = "start" | "end";
+
+/**
+ * Događaj kome je jedna ivica povučena na granicu slota `boundary` (0 je početak dana).
+ * Druga ivica ostaje. Ivica staje na kraju slobodnog opsega, a događaj traje bar jedan slot.
+ */
+export function resizeSpan(
+  event: Pick<Event, "start_slot" | "duration_slots">,
+  edge: Edge,
+  boundary: number,
+  range: FreeRange,
+): { start_slot: number; duration_slots: number } {
+  const end = event.start_slot + event.duration_slots;
+  if (edge === "end") {
+    const next = Math.max(event.start_slot + 1, Math.min(boundary, range.to + 1));
+    return { start_slot: event.start_slot, duration_slots: next - event.start_slot };
+  }
+  const start = Math.max(range.from, Math.min(boundary, end - 1));
+  return { start_slot: start, duration_slots: end - start };
+}
