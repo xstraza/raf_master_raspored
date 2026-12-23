@@ -465,3 +465,37 @@ class AvailabilityIn(BaseModel):
         if self.no_restrictions and cells:
             raise ValueError("Nastavnik bez ograničenja nema označene ćelije.")
         return self
+
+
+class AvailabilityClass(BaseModel):
+    """Čas nastavnika u semestru, za prikaz opterećenja uz mrežu."""
+
+    id: int
+    course: str
+    class_type: ClassType
+    duration_slots: int
+
+
+class AvailabilityFinding(BaseModel):
+    level: Literal["error", "warning"]
+    message: str
+
+
+class TeacherAvailabilityOut(BaseModel):
+    teacher: TeacherRef
+    # Zbir trajanja časova nastavnika, u slotovima.
+    load_slots: int
+    classes: list[AvailabilityClass]
+    availability: AvailabilityOut
+    # Nalazi provere izvodljivosti, greške pre upozorenja.
+    findings: list[AvailabilityFinding]
+
+
+class AvailabilityOverviewOut(BaseModel):
+    """Mreža termina semestra i dostupnost svakog nastavnika koji u njemu ima čas."""
+
+    days: list[int]
+    first_slot_start: datetime.time
+    slots_per_day: int
+    slot_minutes: int
+    teachers: list[TeacherAvailabilityOut]

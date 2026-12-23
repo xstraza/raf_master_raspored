@@ -1,0 +1,109 @@
+import { describe, expect, test } from "vitest";
+
+import { cellsOf, inputOf, invert, marksOf, paintDay, paintRect, paintSlot, stateOf, statusOf } from "./availability";
+
+const grid = { days: [0, 1, 2, 3, 4], slots_per_day: 4 };
+const empty = marksOf({ unavailable: [], avoid: [], prefer: [] });
+
+describe("mreža dostupnosti", () => {
+  test("ćelije iz odgovora servera dobijaju svoje stanje, a ostale su slobodne", () => {
+    const marks = marksOf({ unavailable: [[0, 0]], avoid: [[1, 1]], prefer: [[2, 2]] });
+
+    expect(stateOf(marks, 0, 0)).toBe("unavailable");
+    expect(stateOf(marks, 1, 1)).toBe("avoid");
+    expect(stateOf(marks, 2, 2)).toBe("prefer");
+    expect(stateOf(marks, 3, 3)).toBe("free");
+  });
+
+  test("pravougaonik se boji između dve ćelije, u bilo kom smeru", () => {
+    const expected = [
+      [1, 1],
+      [1, 2],
+      [2, 1],
+      [2, 2],
+    ];
+
+    expect(cellsOf(paintRect(empty, grid, [1, 1], [2, 2], "avoid"), "avoid")).toEqual(expected);
+    expect(cellsOf(paintRect(empty, grid, [2, 2], [1, 1], "avoid"), "avoid")).toEqual(expected);
+  });
+
+  test("pravougaonik prati redosled dana u mreži kad dani nisu uzastopni", () => {
+    const marks = paintRect(empty, { days: [0, 2, 4], slots_per_day: 4 }, [0, 0], [4, 0], "prefer");
+
+    expect(cellsOf(marks, "prefer")).toEqual([
+      [0, 0],
+      [2, 0],
+      [4, 0],
+    ]);
+  });
+
+  test("novo stanje zamenjuje staro, a slobodno briše oznaku", () => {
+    const marked = paintRect(empty, grid, [0, 0], [0, 3], "unavailable");
+    const repainted = paintRect(marked, grid, [0, 1], [0, 2], "prefer");
+    const cleared = paintRect(repainted, grid, [0, 0], [0, 1], "free");
+
+    expect(cellsOf(repainted, "unavailable")).toEqual([
+      [0, 0],
+      [0, 3],
+    ]);
+    expect(cellsOf(cleared, "unavailable")).toEqual([[0, 3]]);
+    expect(cellsOf(cleared, "prefer")).toEqual([[0, 2]]);
+  });
+
+  test("bojenje ne menja polaznu mrežu", () => {
+    paintRect(empty, grid, [0, 0], [4, 3], "unavailable");
+
+    expect(empty.size).toBe(0);
+  });
+
+  test("ceo dan i isti slot u svim danima", () => {
+    expect(cellsOf(paintDay(empty, grid, 3, "unavailable"), "unavailable")).toEqual([
+      [3, 0],
+      [3, 1],
+      [3, 2],
+      [3, 3],
+    ]);
+    expect(cellsOf(paintSlot(empty, grid, 2, "avoid"), "avoid")).toEqual([
+      [0, 2],
+      [1, 2],
+      [2, 2],
+      [3, 2],
+      [4, 2],
+    ]);
+  });
+
+  test("obrtanje menja slobodno i „ne može”, a ostala stanja ostaju", () => {
+    const free = paintRect(paintDay(empty, grid, 0, "unavailable"), grid, [1, 0], [1, 0], "prefer");
+
+    const inverted = invert(free, grid);
+
+    expect(cellsOf(inverted, "unavailable")).toHaveLength(15);
+    expect(stateOf(inverted, 0, 0)).toBe("free");
+    expect(stateOf(inverted, 1, 0)).toBe("prefer");
+    expect(stateOf(inverted, 1, 1)).toBe("unavailable");
+    expect(invert(inverted, grid)).toEqual(free);
+  });
+
+  test("stanje unosa", () => {
+    expect(statusOf({ entered: false, no_restrictions: false })).toBe("none");
+    expect(statusOf({ entered: true, no_restrictions: false })).toBe("entered");
+    expect(statusOf({ entered: true, no_restrictions: true })).toBe("no_restrictions");
+  });
+
+  test("serveru idu ćelije po stanju, a „bez ograničenja” samo uz praznu mrežu", () => {
+    const rest = { avoid_priority: 2, prefer_priority: 4, note: "posle 15h", no_restrictions: true };
+    const marks = paintRect(empty, grid, [4, 1], [4, 0], "avoid");
+
+    expect(inputOf(marks, rest)).toEqual({
+      unavailable: [],
+      avoid: [
+        [4, 0],
+        [4, 1],
+      ],
+      prefer: [],
+      ...rest,
+      no_restrictions: false,
+    });
+    expect(inputOf(empty, rest).no_restrictions).toBe(true);
+  });
+});

@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 
 import Layout from "./Layout";
 import AllocationsPage from "./pages/AllocationsPage";
+import AvailabilityPage from "./pages/AvailabilityPage";
 import ChangesPage from "./pages/ChangesPage";
 import CoursesPage from "./pages/CoursesPage";
 import GroupsPage from "./pages/GroupsPage";
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="ucionice" element={<RoomsPage />} />
           <Route path="grupe" element={<GroupsPage />} />
           <Route path="raspodela" element={<AllocationsPage />} />
+          <Route path="dostupnost" element={<AvailabilityPage />} />
           <Route path="raspored" element={<SchedulePage />} />
           <Route path="otkazani-casovi" element={<ChangesPage />} />
           <Route path="*" element={<HomePage />} />

@@ -6,7 +6,7 @@ export function clock(minutes: number): string {
 }
 
 /** Minut u danu kad slot počinje. */
-export function slotMinute(schedule: Schedule, slot: number): number {
+export function slotMinute(schedule: Pick<Schedule, "first_slot_start" | "slot_minutes">, slot: number): number {
   const [hours, minutes] = schedule.first_slot_start.split(":").map(Number);
   return hours * 60 + minutes + slot * schedule.slot_minutes;
 }

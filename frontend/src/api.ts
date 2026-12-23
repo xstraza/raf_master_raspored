@@ -181,6 +181,46 @@ export type Schedule = {
   permanent: PlacementChange[];
 };
 
+/** Ćelija mreže termina: dan (0 je ponedeljak) i slot (0 je prvi u danu). */
+export type Cell = [day: number, slot: number];
+
+/** Dostupnost nastavnika u semestru. Ćelije koje nisu navedene su slobodne. */
+export type Availability = {
+  teacher_id: number;
+  /** Netačno dok za nastavnika ništa nije uneto. */
+  entered: boolean;
+  unavailable: Cell[];
+  avoid: Cell[];
+  prefer: Cell[];
+  /** Prioriteti 1 do 5, jedan za sve ćelije „radije ne” i jedan za sve „želi”. */
+  avoid_priority: number;
+  prefer_priority: number;
+  /** Izvorni odgovor nastavnika. */
+  note: string;
+  no_restrictions: boolean;
+};
+export type AvailabilityInput = Omit<Availability, "teacher_id" | "entered">;
+
+export type AvailabilityFinding = { level: "error" | "warning"; message: string };
+
+export type TeacherAvailability = {
+  teacher: TeacherRef;
+  /** Zbir trajanja časova nastavnika, u slotovima. */
+  load_slots: number;
+  classes: { id: number; course: string; class_type: ClassType; duration_slots: number }[];
+  availability: Availability;
+  findings: AvailabilityFinding[];
+};
+
+/** Mreža termina semestra i dostupnost nastavnika koji u njemu imaju čas. Nastavnici sa nalazima su prvi. */
+export type AvailabilityOverview = {
+  days: number[];
+  first_slot_start: string;
+  slots_per_day: number;
+  slot_minutes: number;
+  teachers: TeacherAvailability[];
+};
+
 export type Health = { status: string; database: string };
 
 type Params = Record<string, string | number | null | undefined>;
@@ -276,6 +316,9 @@ export const api = {
   occurrenceChanges: (semesterId: number) => get<OccurrenceChange[]>(`/api/semesters/${semesterId}/occurrence-changes`),
   setNoMakeup: (changeId: number, no_makeup: boolean) =>
     patch<OccurrenceChange>(`/api/occurrence-changes/${changeId}`, { no_makeup }),
+  availability: (semesterId: number) => get<AvailabilityOverview>(`/api/semesters/${semesterId}/availability`),
+  setAvailability: (semesterId: number, teacherId: number, input: AvailabilityInput) =>
+    send<Availability>("PUT", `/api/semesters/${semesterId}/teachers/${teacherId}/availability`, input),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 
