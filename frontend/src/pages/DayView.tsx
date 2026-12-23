@@ -19,7 +19,7 @@ import {
 import { s } from "../strings";
 import { clock, slotLabel, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
-import { eventDrop, freeRange, NEW_EVENT_ID, paintSpan, takenSlots } from "../events";
+import { eventDrop, freeRange, NEW_EVENT_ID, paintSpan, resizeSpan, takenSlots, type Edge } from "../events";
 import { EVENT_ANCHOR, eventTime } from "./Events";
 import { useScheduleLink } from "./WeekPicker";
 
@@ -194,8 +194,27 @@ type DayDrag = {
   target: RoomTarget | null;
 };
 
-/** Pomera događaj u dan, početni slot i učionicu izabrane nedelje. */
-export type MoveEvent = (event: Event, day: number, start_slot: number, roomId: number) => void;
+/** Pomera događaj u dan, početni slot i učionicu izabrane nedelje. Uz trajanje mu menja i trajanje. */
+export type MoveEvent = (event: Event, day: number, start_slot: number, roomId: number, duration_slots?: number) => void;
+
+/** Hvatišta na početku i kraju događaja, za promenu trajanja. */
+export function EventHandles({ onGrab }: { onGrab: (pointer: ReactPointerEvent<HTMLElement>, edge: Edge) => void }) {
+  return (
+    <>
+      {(["start", "end"] as const).map((edge) => (
+        <span
+          key={edge}
+          className={`event-handle ${edge}`}
+          onPointerDown={(pointer) => {
+            // Hvatište menja trajanje, a ostatak događaja ga pomera.
+            pointer.stopPropagation();
+            onGrab(pointer, edge);
+          }}
+        />
+      ))}
+    </>
+  );
+}
 
 /** Pomera čas u novi termin i učionicu. Upozorenje je za učionicu drugog tipa. */
 export type MoveInRoom = (placement: Placement, target: Target, room: Room, warning: string | null) => void;
@@ -253,6 +272,8 @@ export function DayGrid({
   // Događaj koji se upravo crta, dok se miš ne pusti.
   const [painted, setPainted] = useState<{ roomId: number; start_slot: number; duration_slots: number } | null>(null);
   const paintable = onPaint !== undefined && !isOutside(schedule, day);
+  // Događaj kome se povlači ivica, sa trajanjem koje bi imao da se miš pusti.
+  const [resized, setResized] = useState<{ id: number; start_slot: number; duration_slots: number } | null>(null);
   // Dan se može promeniti dok se čas drži, a prevlačenje pamti funkcije iz trenutka kad je čas uhvaćen.
   const dayRef = useRef(day);
   dayRef.current = day;
@@ -360,11 +381,37 @@ export function DayGrid({
     });
   }
 
+  /** Povlači početak ili kraj događaja. Ivica staje na susednom zauzetom terminu u toj učionici. */
+  function resize(pointer: ReactPointerEvent<HTMLElement>, event: Event, edge: Edge) {
+    const track = tracks.current.get(event.room.id);
+    if (pointer.button !== 0 || !onEventMove || !track) return;
+    const others = occupancy.filter((other) => other.id !== blocker(event).id);
+    const range = freeRange(takenSlots(others, event.room.id, event.day), event.start_slot, slotsPerDay);
+    if (!range) return;
+    let span = { start_slot: event.start_slot, duration_slots: event.duration_slots };
+
+    trackDrag(pointer, {
+      move(x) {
+        const rect = track.getBoundingClientRect();
+        span = resizeSpan(event, edge, Math.round(((x - rect.left) / rect.width) * slotsPerDay), range);
+        setResized({ id: event.id, ...span });
+      },
+      cancel() {
+        setResized(null);
+      },
+      drop() {
+        setResized(null);
+        if (span.start_slot === event.start_slot && span.duration_slots === event.duration_slots) return;
+        onEventMove(event, event.day, span.start_slot, event.room.id, span.duration_slots);
+      },
+    });
+  }
+
   const busyToday = drag ? [...(drag.busy.get(day) ?? [])] : [];
   const preview = drag?.target && { target: drag.target, drop: judge(drag, drag.target) };
 
   return (
-    <div className={`day-grid${drag || painted ? " dragging" : ""}`} style={{ "--slots": slotsPerDay } as CSSProperties}>
+    <div className={`day-grid${drag || painted || resized ? " dragging" : ""}`} style={{ "--slots": slotsPerDay } as CSSProperties}>
       <div className="day-head">
         <div />
         <div className="day-hours">
@@ -418,6 +465,7 @@ export function DayGrid({
                   ))}
                 {eventsToday
                   .filter((event) => event.room.id === room.id)
+                  .map((saved) => (resized?.id === saved.id ? { ...saved, ...resized } : saved))
                   .map((event) => (
                     <button
                       key={`event-${event.id}`}
@@ -430,6 +478,11 @@ export function DayGrid({
                       onClick={() => onEventClick?.(event)}
                       {...(event.id === activeEventId && { [EVENT_ANCHOR]: "" })}
                     >
+                      {onEventMove && (
+                        <EventHandles
+                          onGrab={(pointer, edge) => resize(pointer, eventsToday.find((own) => own.id === event.id)!, edge)}
+                        />
+                      )}
                       <span className="bar-text">
                         <strong>{event.title || s.schedule.events.untitled}</strong>
                         <span>{s.schedule.events.event}</span>

@@ -9,6 +9,7 @@ import {
   occupancyOf,
   paintSpan,
   placeBeside,
+  resizeSpan,
   takenRooms,
   takenSlots,
   withDraft,
@@ -191,5 +192,30 @@ describe("eventDrop", () => {
 
   it("događaj mora da stane u dan", () => {
     expect(eventDrop(moving, { day: 0, slot: 11, roomId: 1 }, others, 12)).toBe("outside");
+  });
+});
+
+describe("resizeSpan", () => {
+  const moving = { start_slot: 4, duration_slots: 2 };
+  const range = { from: 2, to: 8 };
+
+  it("kraj se produžava i skraćuje, a početak ostaje", () => {
+    expect(resizeSpan(moving, "end", 8, range)).toEqual({ start_slot: 4, duration_slots: 4 });
+    expect(resizeSpan(moving, "end", 5, range)).toEqual({ start_slot: 4, duration_slots: 1 });
+  });
+
+  it("početak se pomera, a kraj ostaje", () => {
+    expect(resizeSpan(moving, "start", 3, range)).toEqual({ start_slot: 3, duration_slots: 3 });
+    expect(resizeSpan(moving, "start", 5, range)).toEqual({ start_slot: 5, duration_slots: 1 });
+  });
+
+  it("ivica staje na susednom zauzetom terminu", () => {
+    expect(resizeSpan(moving, "end", 12, range)).toEqual({ start_slot: 4, duration_slots: 5 });
+    expect(resizeSpan(moving, "start", 0, range)).toEqual({ start_slot: 2, duration_slots: 4 });
+  });
+
+  it("događaj traje bar jedan slot", () => {
+    expect(resizeSpan(moving, "end", 1, range)).toEqual({ start_slot: 4, duration_slots: 1 });
+    expect(resizeSpan(moving, "start", 11, range)).toEqual({ start_slot: 5, duration_slots: 1 });
   });
 });

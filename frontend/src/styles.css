@@ -1153,6 +1153,42 @@ main:has(.day-view) {
   cursor: default;
 }
 
+/* Hvatišta na početku i kraju događaja, za promenu trajanja. */
+.event-handle {
+  position: absolute;
+  z-index: 1;
+}
+
+.block.event .event-handle {
+  left: 0;
+  right: 0;
+  height: 7px;
+  cursor: ns-resize;
+}
+
+.block.event .event-handle.start {
+  top: 0;
+}
+
+.block.event .event-handle.end {
+  bottom: 0;
+}
+
+.bar.event .event-handle {
+  top: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: ew-resize;
+}
+
+.bar.event .event-handle.start {
+  left: 0;
+}
+
+.bar.event .event-handle.end {
+  right: 0;
+}
+
 /* Događaj se hvata kao čas, a klik ga otvara. */
 .bar.event.movable,
 .block.event.movable {
