@@ -10,7 +10,7 @@ import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomT
 import { s } from "../strings";
 import { clock, slotLabel, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
-import { NEW_EVENT_ID } from "../events";
+import { freeRange, NEW_EVENT_ID, paintSpan, takenSlots } from "../events";
 import { EVENT_ANCHOR, eventTime } from "./Events";
 import { useScheduleLink } from "./WeekPicker";
 
@@ -199,6 +199,7 @@ export function DayGrid({
   events,
   activeEventId = null,
   onEventClick,
+  onPaint,
   onDragChange,
 }: {
   schedule: Schedule;
@@ -218,6 +219,8 @@ export function DayGrid({
   activeEventId?: number | null;
   /** Bez ovoga se događaj ne može otvoriti. */
   onEventClick?: (event: Event) => void;
+  /** Nov događaj nacrtan po praznom delu reda učionice. Bez ovoga se ne crta. */
+  onPaint?: (roomId: number, start_slot: number, duration_slots: number) => void;
   /** Javlja kad čas počne i prestane da se drži, da bi kartice dana mogle da prime čas. */
   onDragChange?: (dragging: DragDays | null) => void;
 }) {
@@ -229,6 +232,9 @@ export function DayGrid({
   const highlight = slot !== null && <div className="day-highlight" style={{ "--slot-index": slot } as CSSProperties} />;
   const tracks = useRef(new Map<number, HTMLDivElement>());
   const [drag, setDrag] = useState<DayDrag | null>(null);
+  // Događaj koji se upravo crta, dok se miš ne pusti.
+  const [painted, setPainted] = useState<{ roomId: number; start_slot: number; duration_slots: number } | null>(null);
+  const paintable = onPaint !== undefined && !isOutside(schedule, day);
   // Dan se može promeniti dok se čas drži, a prevlačenje pamti funkcije iz trenutka kad je čas uhvaćen.
   const dayRef = useRef(day);
   dayRef.current = day;
@@ -294,11 +300,46 @@ export function DayGrid({
     });
   }
 
+  /**
+   * Crta nov događaj u redu učionice, od slota na kom je pritisnuto. Raste samo do prvog
+   * zauzetog slota, a na zauzetom ne počinje. Klik bez povlačenja je jedan slot.
+   */
+  function paint(event: ReactPointerEvent<HTMLElement>, roomId: number) {
+    if (event.button !== 0 || !onPaint || !paintable) return;
+    if ((event.target as Element).closest(".bar")) return;
+    const track = event.currentTarget;
+    const slotAt = (x: number) => {
+      const rect = track.getBoundingClientRect();
+      return Math.max(0, Math.min(Math.floor(((x - rect.left) / rect.width) * slotsPerDay), slotsPerDay - 1));
+    };
+    const pressed = slotAt(event.clientX);
+    const range = freeRange(takenSlots(occupancy, roomId, day), pressed, slotsPerDay);
+    if (!range) return;
+    let span = paintSpan(pressed, pressed, range);
+
+    trackDrag(event, {
+      move(x) {
+        span = paintSpan(pressed, slotAt(x), range);
+        setPainted({ roomId, ...span });
+      },
+      cancel() {
+        setPainted(null);
+      },
+      drop() {
+        setPainted(null);
+        onPaint(roomId, span.start_slot, span.duration_slots);
+      },
+      click() {
+        onPaint(roomId, span.start_slot, span.duration_slots);
+      },
+    });
+  }
+
   const busyToday = drag ? [...(drag.busy.get(day) ?? [])] : [];
   const preview = drag?.target && { target: drag.target, drop: judge(drag, drag.target) };
 
   return (
-    <div className={`day-grid${drag ? " dragging" : ""}`} style={{ "--slots": slotsPerDay } as CSSProperties}>
+    <div className={`day-grid${drag || painted ? " dragging" : ""}`} style={{ "--slots": slotsPerDay } as CSSProperties}>
       <div className="day-head">
         <div />
         <div className="day-hours">
@@ -325,11 +366,12 @@ export function DayGrid({
                 <small>{roomDetails(room)}</small>
               </div>
               <div
-                className="day-track"
+                className={`day-track${paintable ? " paintable" : ""}`}
                 ref={(element) => {
                   if (element) tracks.current.set(room.id, element);
                   else tracks.current.delete(room.id);
                 }}
+                onPointerDown={paintable ? (event) => paint(event, room.id) : undefined}
               >
                 {highlight}
                 {/* Sati u kojima je nastavnik ili neka grupa časa koji se drži zauzeta, u svakoj učionici. */}
@@ -368,6 +410,17 @@ export function DayGrid({
                       </span>
                     </button>
                   ))}
+                {painted?.roomId === room.id && (
+                  <div
+                    className="bar event draft"
+                    style={{ gridColumn: `${painted.start_slot + 1} / span ${painted.duration_slots}` }}
+                  >
+                    <span className="bar-text">
+                      <strong>{s.schedule.events.untitled}</strong>
+                      <span>{eventTime(schedule, painted)}</span>
+                    </span>
+                  </div>
+                )}
                 {preview && preview.target.day === day && preview.target.roomId === room.id && (
                   <div
                     className={`day-preview ${preview.drop.kind === "move" ? (preview.drop.warning ? "warning" : "move") : "invalid"}`}
