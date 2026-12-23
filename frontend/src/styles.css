@@ -1152,6 +1152,20 @@ main:has(.day-view) {
   z-index: 3;
 }
 
+/* Prazni termini po kojima se crta nov događaj. */
+.schedule-column.paintable {
+  cursor: cell;
+  user-select: none;
+}
+
+.schedule-column.paintable > .block {
+  cursor: default;
+}
+
+.schedule-column.paintable > .block.event:enabled {
+  cursor: pointer;
+}
+
 .filters .add-event {
   align-self: flex-end;
 }

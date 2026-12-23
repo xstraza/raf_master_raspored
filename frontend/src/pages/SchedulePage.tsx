@@ -7,7 +7,17 @@ import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../color
 import { formatDay, mondayOf } from "../dates";
 import { buildings } from "../day";
 import { trackDrag } from "../drag";
-import { draftOf, firstFree, NEW_EVENT_ID, occupancyOf, withDraft, type EventDraft } from "../events";
+import {
+  draftOf,
+  firstFree,
+  freeRange,
+  NEW_EVENT_ID,
+  occupancyOf,
+  paintSpan,
+  takenSlots,
+  withDraft,
+  type EventDraft,
+} from "../events";
 import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
 import { Field, FormDialog } from "../components";
 import { s } from "../strings";
@@ -256,6 +266,7 @@ function Grid({
   selectedId,
   windows,
   onMove,
+  onPaint,
 }: {
   schedule: Schedule;
   /** Svi časovi verzije, jer zauzetost zavisi i od onih koji se ne prikazuju. */
@@ -279,11 +290,15 @@ function Grid({
   windows?: Map<number, Marks>;
   /** Bez ovoga se časovi ne mogu prevlačiti. Učionice su ponuđene kad dosadašnja nije slobodna. */
   onMove?: (placement: Placement, target: Target, rooms: Room[] | null) => void;
+  /** U prikazu po učionici: nov događaj nacrtan po praznim slotovima. Bez ovoga se ne crta. */
+  onPaint?: (day: number, start_slot: number, duration_slots: number) => void;
 }) {
   const slots = Array.from({ length: schedule.slots_per_day }, (_, slot) => slot);
   const { slotStart, range } = times(schedule);
   const columns = useRef(new Map<number, HTMLDivElement>());
   const [drag, setDrag] = useState<Drag | null>(null);
+  // Događaj koji se upravo crta, dok se miš ne pusti.
+  const [painted, setPainted] = useState<{ day: number; start_slot: number; duration_slots: number } | null>(null);
   // Dok se čas drži, senči se mreža njegovog nastavnika. Inače, u prikazu po nastavniku, mreža izabranog.
   const shade = drag
     ? windows?.get(drag.placement.teacher.id)
@@ -345,6 +360,43 @@ function Grid({
     });
   }
 
+  /**
+   * Crta nov događaj od slota na kom je pritisnuto. Raste samo do prvog zauzetog slota,
+   * a na zauzetom slotu i na danu van semestra ne počinje. Klik bez povlačenja je jedan slot.
+   */
+  function paint(event: ReactPointerEvent<HTMLElement>, day: number) {
+    if (event.button !== 0 || !onPaint || isOutside(schedule, day)) return;
+    if ((event.target as Element).closest(".block")) return;
+    const column = event.currentTarget;
+    const slotAt = (y: number) => {
+      const rect = column.getBoundingClientRect();
+      const slot = Math.floor(((y - rect.top) / rect.height) * schedule.slots_per_day);
+      return Math.max(0, Math.min(slot, schedule.slots_per_day - 1));
+    };
+    const pressed = slotAt(event.clientY);
+    const occupancy = [...placements, ...blockers];
+    const range = freeRange(takenSlots(occupancy, selectedId, day), pressed, schedule.slots_per_day);
+    if (!range) return;
+    let span = paintSpan(pressed, pressed, range);
+
+    trackDrag(event, {
+      move(_x, y) {
+        span = paintSpan(pressed, slotAt(y), range);
+        setPainted({ day, ...span });
+      },
+      cancel() {
+        setPainted(null);
+      },
+      drop() {
+        setPainted(null);
+        onPaint(day, span.start_slot, span.duration_slots);
+      },
+      click() {
+        onPaint(day, span.start_slot, span.duration_slots);
+      },
+    });
+  }
+
   return (
     <>
       {tray.length > 0 && onMove && (
@@ -366,7 +418,7 @@ function Grid({
         </div>
       )}
     <div
-      className={`schedule${drag ? " dragging" : ""}`}
+      className={`schedule${drag || painted ? " dragging" : ""}`}
       style={{ gridTemplateColumns: `3.5rem repeat(${schedule.days.length}, minmax(0, 1fr))` }}
     >
       <div />
@@ -388,8 +440,9 @@ function Grid({
             if (element) columns.current.set(day, element);
             else columns.current.delete(day);
           }}
-          className={`schedule-column${isClosed(schedule, day) ? " closed" : ""}`}
+          className={`schedule-column${isClosed(schedule, day) ? " closed" : ""}${onPaint && !isOutside(schedule, day) ? " paintable" : ""}`}
           style={{ height: `calc(${slots.length} * var(--slot))` }}
+          onPointerDown={onPaint && ((event) => paint(event, day))}
         >
           {shade &&
             slots
@@ -433,6 +486,15 @@ function Grid({
                 </span>
               </button>
             ))}
+          {painted?.day === day && (
+            <div
+              className="block event draft"
+              style={{ "--start": painted.start_slot, "--duration": painted.duration_slots, left: 0, width: "100%" } as CSSProperties}
+            >
+              <strong>{s.schedule.events.untitled}</strong>
+              <span className="block-kind">{eventTime(schedule, painted)}</span>
+            </div>
+          )}
           {drag?.target?.day === day && (
             <div
               className={`drop-preview ${judge(drag.placement, drag.target, drag.busy).kind}`}
@@ -971,6 +1033,7 @@ export default function SchedulePage() {
         </p>
       )}
       {movable && <p className="message">{week === null ? s.schedule.dragHint : s.schedule.makeup.dragHint}</p>}
+      {mode === "ucionica" && week !== null && <p className="message">{s.schedule.events.paintHint}</p>}
       <Legend placements={placements} />
       {mode === "nastavnik" && (windows.get(selectedId)?.size ?? 0) > 0 && (
         <div className="legend">
@@ -1001,6 +1064,14 @@ export default function SchedulePage() {
           .map(waiting)
           .filter((item) => subjects(item, mode).some((option) => option.id === selectedId))}
         onMove={movable ? moveAndRemember : undefined}
+        onPaint={
+          mode === "ucionica" && week !== null
+            ? (day, start_slot, duration_slots) => {
+                const date = weekDays.find((dated) => dated.day === day)?.date;
+                if (date) setEventDraft({ id: null, title: "", date, start_slot, duration_slots, room_id: selectedId });
+              }
+            : undefined
+        }
       />
       {eventsPanel(mode === "ucionica" ? schedule.data.events.filter((event) => event.room.id === selectedId) : null)}
       {roomChoice && (

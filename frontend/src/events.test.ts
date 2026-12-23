@@ -1,6 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import { draftOf, firstFree, NEW_EVENT_ID, occupancyOf, placeBeside, takenRooms, withDraft } from "./events";
+import {
+  draftOf,
+  firstFree,
+  freeRange,
+  NEW_EVENT_ID,
+  occupancyOf,
+  paintSpan,
+  placeBeside,
+  takenRooms,
+  takenSlots,
+  withDraft,
+} from "./events";
 import { event, placement } from "./testing";
 
 const week = [0, 1, 2, 3, 4].map((day) => ({ day, date: `2026-10-${12 + day}` }));
@@ -108,5 +119,53 @@ describe("placeBeside", () => {
 
   it("ostaje na ekranu kad je događaj ispod njegove ivice", () => {
     expect(placeBeside(box(100, 900), 300, 200, 1000, 800)).toEqual({ left: 208, top: 592 });
+  });
+});
+
+describe("takenSlots", () => {
+  it("skuplja slotove učionice u jednom danu", () => {
+    const occupancy = [
+      placement([], { day: 0, start: 2, duration: 2, roomId: 1 }),
+      event({ day: 0, start: 6, duration: 1, roomId: 1 }),
+      placement([], { day: 0, start: 0, roomId: 2 }),
+      placement([], { day: 1, start: 9, roomId: 1 }),
+    ];
+    expect([...takenSlots(occupancy, 1, 0)]).toEqual([2, 3, 6]);
+  });
+});
+
+describe("freeRange", () => {
+  const taken = new Set([2, 3, 8]);
+
+  it("ide do zauzetog slota sa obe strane", () => {
+    expect(freeRange(taken, 5, 12)).toEqual({ from: 4, to: 7 });
+  });
+
+  it("ide do početka i do kraja dana", () => {
+    expect(freeRange(taken, 0, 12)).toEqual({ from: 0, to: 1 });
+    expect(freeRange(taken, 10, 12)).toEqual({ from: 9, to: 11 });
+  });
+
+  it("na zauzetom slotu i van dana nema opsega", () => {
+    expect(freeRange(taken, 3, 12)).toBeNull();
+    expect(freeRange(taken, 12, 12)).toBeNull();
+  });
+});
+
+describe("paintSpan", () => {
+  const range = { from: 4, to: 7 };
+
+  it("klik bez povlačenja je jedan slot", () => {
+    expect(paintSpan(5, 5, range)).toEqual({ start_slot: 5, duration_slots: 1 });
+  });
+
+  it("crta u oba smera od slota na kom je pritisnuto", () => {
+    expect(paintSpan(5, 6, range)).toEqual({ start_slot: 5, duration_slots: 2 });
+    expect(paintSpan(6, 4, range)).toEqual({ start_slot: 4, duration_slots: 3 });
+  });
+
+  it("staje na ivici slobodnog opsega", () => {
+    expect(paintSpan(5, 11, range)).toEqual({ start_slot: 5, duration_slots: 3 });
+    expect(paintSpan(5, 0, range)).toEqual({ start_slot: 4, duration_slots: 2 });
   });
 });
