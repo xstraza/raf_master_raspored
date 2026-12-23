@@ -5,7 +5,7 @@ import { hasYears, programColor, programsIn, YEARS } from "../colors";
 import { closedLabel, dayName, isClosed } from "../dayName";
 import { s } from "../strings";
 import { intensity, isFiltered, pressure, segments, totals, weekCells, type Cell, type Filter } from "../week";
-import { clock, slotMinute } from "../time";
+import { clock, slotLabel, slotMinute } from "../time";
 
 /** Izbor programa i godina. Ništa izabrano znači sve. */
 export function FilterChips({
@@ -104,7 +104,7 @@ export function WeekView({
       <div className="week-corner" />
       {bySlot.map((_, slot) => (
         <div key={slot} className="week-hour">
-          {clock(start(slot))}
+          {slotLabel(schedule, slot)}
         </div>
       ))}
       <div className="week-hour">{s.schedule.week.total}</div>

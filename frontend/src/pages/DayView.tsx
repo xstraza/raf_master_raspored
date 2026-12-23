@@ -8,7 +8,7 @@ import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
 import { trackDrag } from "../drag";
 import { busySlots, conflictsOf, dropInRoom, openDays, type RoomDrop, type RoomTarget, type Target } from "../scheduleRules";
 import { s } from "../strings";
-import { clock, slotMinute } from "../time";
+import { clock, slotLabel, slotMinute } from "../time";
 import { matches, type Filter } from "../week";
 import { eventTime } from "./Events";
 import { useScheduleLink } from "./WeekPicker";
@@ -303,7 +303,7 @@ export function DayGrid({
               title={s.schedule.day.showHour}
               onClick={() => onSelectSlot(candidate === slot ? null : candidate)}
             >
-              {clock(slotMinute(schedule, candidate))}
+              {slotLabel(schedule, candidate)}
             </button>
           ))}
         </div>

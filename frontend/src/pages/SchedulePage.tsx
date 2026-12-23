@@ -9,7 +9,7 @@ import { trackDrag } from "../drag";
 import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
 import { Field, FormDialog } from "../components";
 import { s } from "../strings";
-import { clock, slotMinute } from "../time";
+import { clock, slotLabel, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
 import { matches, readFilter, writeFilter } from "../week";
 import { semesterLabel } from "./AllocationsPage";
@@ -99,7 +99,7 @@ function layout(placements: Placement[]): Positioned[] {
 function times(schedule: Schedule) {
   const start = (slot: number) => slotMinute(schedule, slot);
   return {
-    slotStart: (slot: number) => clock(start(slot)),
+    slotStart: (slot: number) => slotLabel(schedule, slot),
     range: (placement: Placement) => {
       const end = start(placement.start_slot + placement.duration_slots);
       return `${clock(start(placement.start_slot))}–${clock(end - (end % 60))}`;

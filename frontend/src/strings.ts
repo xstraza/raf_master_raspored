@@ -79,7 +79,7 @@ export const s = {
     tool: "Stanje kojim se boji",
     hint: "Izaberite stanje, pa prevucite preko ćelija. Klik na dan ili na vreme boji ceo dan ili isto vreme u svim danima.",
     wholeDay: "Oboji ceo dan",
-    wholeSlot: "Oboji ovo vreme u svim danima",
+    wholeSlotAt: (from: string, to: string) => `Oboji ${from}–${to} u svim danima`,
     invert: "Obrni",
     clear: "Obriši sve",
     avoidPriority: "Prioritet za „radije ne”",
