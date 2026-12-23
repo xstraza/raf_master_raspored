@@ -25,6 +25,7 @@ export function placement(groups: PlacementGroup[], options: Options = {}): Plac
   const { coursePrograms = ["RN"], studySemester = 1, day = 0, start = 0, duration = 2, roomId = 1 } = options;
   return {
     id: nextId++,
+    class_session_id: nextId++,
     day,
     start_slot: start,
     duration_slots: duration,

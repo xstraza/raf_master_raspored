@@ -116,6 +116,7 @@ class PlacementOut(ApiModel):
     """Smeštaj sa svim što mreža rasporeda prikazuje za jedan čas."""
 
     id: int
+    class_session_id: int
     day: int
     start_slot: int
     duration_slots: int
@@ -157,6 +158,15 @@ class EventOut(ApiModel):
     room: RoomRef
 
 
+class OccurrenceChangeOut(ApiModel):
+    """Izmena termina: otkazan termin časa, kakav je bio u svojoj nedelji."""
+
+    id: int
+    reason: str | None
+    # Otkazan termin: čas sa prvobitnim datumom, slotom i učionicom.
+    original: PlacementOut
+
+
 class WeekDayOut(ApiModel):
     """Jedan radni dan izabrane nedelje."""
 
@@ -190,6 +200,8 @@ class ScheduleOut(ApiModel):
     placements: list[PlacementOut]
     # Događaji izabrane nedelje. U tipskoj nedelji ih nema.
     events: list[EventOut] = []
+    # Otkazani termini semestra koji još nemaju nadoknadu, iz svih nedelja.
+    pending: list[OccurrenceChangeOut] = []
 
 
 class AllocationOut(ApiModel):
@@ -348,3 +360,11 @@ class EventUpdate(BaseModel):
     start_slot: Annotated[int, Field(ge=0)] = None
     duration_slots: Positive = None
     room_id: int = None
+
+
+class OccurrenceCancel(BaseModel):
+    """Termin koji se otkazuje: čas i datum na koji se održava."""
+
+    class_session_id: int
+    date: datetime.date
+    reason: optional_text(255) = None
