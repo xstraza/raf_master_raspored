@@ -163,12 +163,12 @@ Ocene važe za ciljno okruženje. Kolona „Danas ublažava” kaže zašto rizi
 | R2 | A01 | Da | Budući prikaz za čitaoce | Čitalac promenom adrese ili identifikatora dobije radnu verziju ili spisak nastavnika sa imejlovima. | Poseban zahtev samo za čitanje, sa najmanjim skupom polja. Ostalo traži administratora. | Srednji | #28 |
 | R3 | A02 | Da | `docker-compose.yml` | Portovi 5432, 8000 i 5173 objavljeni su na svim interfejsima. Na zajedničkoj mreži drugi uređaj doseže otvoren API i bazu sa lozinkom `raspored`. | Vezati portove za `127.0.0.1`. | Visok | #57 |
 | R4 | A02 | Da | `docker-compose.yml`, `backend/Dockerfile`, `backend/app/config.py` | Razvojno podešavanje dospe u produkciju: `--reload`, razvojni server frontenda, podrazumevana lozinka baze upisana u kod, otvoren `/docs`. | Poseban produkcioni profil. Tajne samo iz okruženja, bez podrazumevanih vrednosti. | Visok | #58 |
-| R5 | A03 | Da | `backend/uv.lock`, `frontend/package-lock.json` | Biblioteka sa poznatom ranjivošću ostane u upotrebi jer je niko ne proverava. | `pip-audit` i `npm audit` na svakom zahtevu za spajanje, Dependabot za bezbednosne ispravke, SBOM. | Srednji | #3 |
+| R5 | A03 | Da | `backend/uv.lock`, `frontend/package-lock.json` | Biblioteka sa poznatom ranjivošću ostane u upotrebi jer je niko ne proverava. | `pip-audit` i `npm audit` na svakom zahtevu za merge, Dependabot za bezbednosne ispravke, SBOM. | Srednji | #3 |
 | R6 | A03, A08 | Da | Grana `main`, GitHub Actions | Izmena stigne u `main` bez ijedne provere. Grana nije zaštićena. | Zaštita grane, obavezne provere, token samo za čitanje, akcije vezane za heš. | Srednji | #3 |
 | R7 | A03 | Da | `Dockerfile` fajlovi, `docker-compose.yml` | Pokretna oznaka slike povuče izmenjenu ili ranjivu sliku. | Vezati slike za tačnu verziju i heš u produkcionom profilu. | Nizak | #58 |
 | R8 | A04 | Delimično | Saobraćaj između pregledača i servera | Sesijski kolačić i lični podaci idu preko HTTP-a i mogu da se pročitaju na mreži. | Samo HTTPS, HSTS, kolačić sa `Secure`. | Srednji | #58, #10 |
 | R9 | A04 | Delimično | Rezervne kopije baze, fajlovi u `data/` | Kopija baze ili fajl sa stvarnim podacima dospe u pogrešne ruke. | Šifrovane kopije sa ograničenim pristupom. `data/` ostaje van repozitorijuma. | Srednji | #58 |
-| R10 | A04, A02 | Da | Istorija repozitorijuma | Tajna je nekad upisana u javni repozitorijum i ostala u istoriji. | `gitleaks` nad celom istorijom na svakom zahtevu za spajanje. | Srednji | #3 |
+| R10 | A04, A02 | Da | Istorija repozitorijuma | Tajna je nekad upisana u javni repozitorijum i ostala u istoriji. | `gitleaks` nad celom istorijom na svakom zahtevu za merge. | Srednji | #3 |
 | R11 | A05 | Da, kontrola postoji | Pretraga u `GET /api/teachers`, `courses`; svi unosi teksta | SQL ili skripta u pretrazi ili nazivu promeni upit ili se izvrši u pregledaču. | Već postoji: ORM, `escape_like`, pydantic šeme, React. Dodati testove kao dokaz. | Nizak | #60 |
 | R12 | A06 | Da | Prijava i prikaz za čitaoce | Automatizovani zahtevi iscrpe server ili bazu. Ograničenja učestalosti nema. | Ograničenje broja zahteva na zahtevima dostupnim širokom krugu. | Srednji | #59 |
 | R13 | A06 | Da | Pravljenje naloga i uloga | Prvi nalog koji se prijavi postane administrator, ili uloga stigne iz pregledača ili od Google-a. | Odluke u dizajnu: prvog administratora pravi komanda, uloge su samo u našoj bazi, nema zaobilaženja prijave. | Visok | #10 |
@@ -218,27 +218,27 @@ Ocene važe za ciljno okruženje. Kolona „Danas ublažava” kaže zašto rizi
 
 ## 6. Plan
 
-Svaki korak je zadatak na tabli sa svojom granom i zahtevom za spajanje. Uz svaki korak ovaj dokument dobija opis kontrole, izmenjene fajlove i ishod testova.
+Svaki korak je zadatak na tabli sa svojom granom i zahtevom za merge. Uz svaki korak ovaj dokument dobija opis kontrole, izmenjene fajlove i ishod testova.
 
-| Redosled | Korak | Rizici | Zadatak | Kada |
-|---|---|---|---|---|
-| 1 | Ovaj dokument i usklađena specifikacija | | #56 | Ove nedelje |
-| 2 | Priključci vezani za `127.0.0.1` | R3 | #57 | Ove nedelje |
-| 3 | Automatske provere i zaštita grane | R5, R6, R10 | #3 | Ove nedelje |
-| 4 | Testovi otpornosti na ubacivanje | R11 | #60 | Bilo kada, ne zavisi ni od čega |
-| 5 | Evidencija izmena i bezbednosni događaji | R16 | #21 | Uz funkcije koje menjaju podatke. Korisnik u zapisu posle #10. |
-| 6 | Obrada grešaka i ograničenje zahteva | R12, R17, R18 | #59 | Pre postavljanja u oblak |
-| 7 | Produkcioni profil | R4, R7, R8, R9 | #58 | Kad bude izabrano okruženje u oblaku |
-| 8 | Prijava Google nalogom i uloge | R1, R13, R14, R8 | #10 | Poslednje. Uslov za postavljanje u oblak. |
-| 9 | Prikaz konačnog rasporeda za čitaoce | R2 | #28 | Posle #10 |
+| Redosled | Korak | Rizici | Zadatak | Kada | Testovi |
+|---|---|---|---|---|---|
+| 1 | Ovaj dokument i usklađena specifikacija | | #56 | Ove nedelje | Nema, korak je dokument. |
+| 2 | Portovi vezani za `127.0.0.1` | R3 | #57 | Ove nedelje | Ručna provera, zapisana u [odeljku 7](#7-sprovedene-kontrole). |
+| 3 | Automatske provere i zaštita grane | R5, R6, R10 | #3 | Ove nedelje | [`provere.yml`](../.github/workflows/provere.yml), dokaz u [odeljku 7](#7-sprovedene-kontrole). |
+| 4 | Testovi otpornosti na ubacivanje | R11 | #60 | Bilo kada, ne zavisi ni od čega | [`test_injection.py`](../backend/tests/test_injection.py), [`escaping.test.tsx`](../frontend/src/escaping.test.tsx), dokaz u [odeljku 7](#7-sprovedene-kontrole). |
+| 5 | Evidencija izmena i bezbednosni događaji | R16 | #21 | Uz funkcije koje menjaju podatke. Korisnik u zapisu posle #10. | Još nema. Delimično: zapis posle izmene, na primer u [`test_placements.py`](../backend/tests/test_placements.py), [`test_occurrence_changes.py`](../backend/tests/test_occurrence_changes.py) i [`test_events.py`](../backend/tests/test_events.py). |
+| 6 | Obrada grešaka i ograničenje zahteva | R12, R17, R18 | #59 | Pre postavljanja u oblak | Još nema. Delimično: nedostupna baza u [`test_health.py`](../backend/tests/test_health.py). |
+| 7 | Produkcioni profil | R4, R7, R8, R9 | #58 | Kad bude izabrano okruženje u oblaku | Još nema. |
+| 8 | Prijava Google nalogom i uloge | R1, R13, R14, R8 | #10 | Poslednje. Uslov za postavljanje u oblak. | Još nema. |
+| 9 | Prikaz konačnog rasporeda za čitaoce | R2 | #28 | Posle #10 | Još nema. |
 
 ### Šta svaki korak dokazuje testom
 
 | Korak | Test ili dokaz |
 |---|---|
-| #57 | Priključci u `docker compose ps` stoje uz `127.0.0.1`. Zahtev sa drugog uređaja na mreži ne prolazi. |
-| #3 | Zahtev za spajanje sa namerno ranjivom verzijom biblioteke pada na proveri. Izveštaji provera i SBOM su sačuvani kao artefakti. Spajanje bez prolaza nije moguće. |
-| #60 | SQL znakovi i `%`, `_` u pretrazi ne menjaju ishod. Skripta u imenu nastavnika prikazuje se kao tekst. Neispravan unos vraća 422 bez SQL greške. |
+| #57 | Portovi u `docker compose ps` stoje uz `127.0.0.1`. Zahtev sa drugog uređaja na mreži ne prolazi. |
+| #3 | Zahtev za merge sa namerno ranjivom verzijom biblioteke pada na proveri. Izveštaji provera i SBOM su sačuvani kao artefakti. Merge bez prolaza nije moguće. |
+| #60 | SQL znakovi i `%`, `_` u pretrazi ne menjaju ishod. Skripta u imenu nastavnika prikazuje se kao tekst. Neispravan unos vraća 422 bez SQL greške. Vrednost koju baza ne može da primi (NUL u tekstu, broj van opsega) vraća 422 bez poruke baze. |
 | #21 | Posle izmene postoji zapis sa korisnikom. Neuspela prijava i odbijen pristup su zabeleženi. Zapisi ne sadrže tokene. |
 | #59 | Nedostupna baza, neispravan i prevelik zahtev vraćaju kontrolisan odgovor. Ponovljeni zahtevi preko granice dobijaju 429. |
 | #58 | Zaglavlja odgovora, isključen `/docs`, pokretanje bez tajni ne uspeva, baza nije dostupna spolja. |
@@ -249,10 +249,11 @@ Svaki korak je zadatak na tabli sa svojom granom i zahtevom za spajanje. Uz svak
 
 | Rizik | Kontrola | Izmenjeno | Dokaz |
 |---|---|---|---|
-| R3 | Priključci baze, API-ja i interfejsa vezani su za `127.0.0.1`. | `docker-compose.yml` | `docker compose ps` prikazuje `127.0.0.1:5432`, `127.0.0.1:8000` i `127.0.0.1:5173`. Na `localhost` API vraća 200. Na adresi računara u lokalnoj mreži API ne odgovara, a priključak baze je zatvoren. Provereno 17. 12. 2026. (#57) |
-| R5 | Na svakom zahtevu za spajanje `pip-audit` proverava zaključane zavisnosti bekenda, a `npm audit` zavisnosti frontenda. SBOM (CycloneDX) za oba dela čuva se kao artefakt. Dependabot otvara zahteve samo za bezbednosne ispravke. | `.github/workflows/provere.yml`, `.github/dependabot.yml` | Obe provere prolaze bez nalaza. `pip-audit` nad namerno starom verzijom (`jinja2==2.11.2`) prijavljuje ranjivosti i završava greškom. Provereno 17. 12. 2026. (#3) |
-| R6 | Spajanje u `main` ide samo kroz zahtev za spajanje na kom je svih pet provera prošlo, a pravilo važi i za administratora. Prisilno slanje i brisanje grane su zabranjeni. Token toka rada ima samo pravo čitanja, a akcije i slika alata vezane su za heš. | Podešavanje grane na GitHub-u, `.github/workflows/provere.yml` | Podešavanje se vidi kroz `gh api repos/xstraza/raf_master_raspored/branches/main/protection`. Pet provera je obavezno od 17. 12. 2026. (#3) |
-| R10 | `gitleaks` pretražuje celu istoriju svih grana na svakom zahtevu za spajanje. | `.github/workflows/provere.yml` | 30 pregledanih izmena, bez nalaza. Provereno 17. 12. 2026. (#3) |
+| R3 | Portovi baze, API-ja i interfejsa vezani su za `127.0.0.1`. | `docker-compose.yml` | `docker compose ps` prikazuje `127.0.0.1:5432`, `127.0.0.1:8000` i `127.0.0.1:5173`. Na `localhost` API vraća 200. Na adresi računara u lokalnoj mreži API ne odgovara, a port baze je zatvoren. Provereno 17. 12. 2026. (#57) |
+| R5 | Na svakom zahtevu za merge `pip-audit` proverava zaključane zavisnosti bekenda, a `npm audit` zavisnosti frontenda. SBOM (CycloneDX) za oba dela čuva se kao artefakt. Dependabot otvara zahteve samo za bezbednosne ispravke. | `.github/workflows/provere.yml`, `.github/dependabot.yml` | Obe provere prolaze bez nalaza. `pip-audit` nad namerno starom verzijom (`jinja2==2.11.2`) prijavljuje ranjivosti i završava greškom. Provereno 17. 12. 2026. (#3) |
+| R6 | Merge u `main` ide samo kroz zahtev za merge na kom je svih pet provera prošlo, a pravilo važi i za administratora. Prisilno slanje i brisanje grane su zabranjeni. Token toka rada ima samo pravo čitanja, a akcije i slika alata vezane su za heš. | Podešavanje grane na GitHub-u, `.github/workflows/provere.yml` | Podešavanje se vidi kroz `gh api repos/xstraza/raf_master_raspored/branches/main/protection`. Pet provera je obavezno od 17. 12. 2026. (#3) |
+| R10 | `gitleaks` pretražuje celu istoriju svih grana na svakom zahtevu za merge. | `.github/workflows/provere.yml` | 30 pregledanih izmena, bez nalaza. Provereno 17. 12. 2026. (#3) |
+| R11 | Upiti idu kroz ORM sa parametrima, `escape_like` čuva znakove pretrage, pydantic šeme odbijaju neispravan unos, a React prikazuje tekst iz baze kao tekst. Testovi su našli jedan propust: NUL u tekstu i broj van opsega stizali su do baze i vraćali 500. Sada takva greška baze vraća 422 sa opštom porukom, a poruka baze ostaje u zapisu servera. | `backend/app/api/errors.py`, `backend/app/main.py`, `backend/tests/test_injection.py`, `frontend/src/escaping.test.tsx` | 67 testova bekenda i 7 testova frontenda prolazi. SQL u pretrazi nastavnika i predmeta ne nalazi ništa i ne menja podatke. `%`, `_` i `\` nalaze samo nazive koji ih sadrže. HTML i skripta u nazivima čuvaju se i vraćaju neizmenjeni, a u prikazu ostaju tekst. Neispravan unos vraća 422 bez traga interne greške. Bez `escape_like` 13 testova pada. Provereno 24. 12. 2026. (#60) |
 
 ### Izuzeci u proveri zavisnosti
 

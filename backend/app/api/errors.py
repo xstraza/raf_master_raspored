@@ -1,9 +1,14 @@
 """Dogovor o greškama: 404 za nepoznat id, 409 sa porukom za sukob, 422 za neispravan unos."""
 
+import logging
+
 from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import func, select
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 
 class Conflict(Exception):
@@ -19,6 +24,15 @@ class Conflict(Exception):
 
 def conflict_handler(request: Request, error: Conflict) -> JSONResponse:
     return JSONResponse(status_code=409, content={"detail": error.detail, "can_confirm": error.can_confirm})
+
+
+def data_error_handler(request: Request, error: DataError) -> JSONResponse:
+    """Vrednost koju baza ne može da primi, na primer NUL u tekstu ili broj van opsega.
+
+    Poruka baze ostaje u zapisu servera i ne ide u odgovor.
+    """
+    logger.warning("Baza je odbila vrednost u zahtevu %s %s: %s", request.method, request.url.path, error.orig)
+    return JSONResponse(status_code=422, content={"detail": "Neispravan unos."})
 
 
 def get_or_404[T](session: Session, model: type[T], id: int, detail: str) -> T:
