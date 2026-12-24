@@ -19,6 +19,7 @@ from app.config import settings
 from app.db import get_session
 from app.importing.json_reader import read_allocation_json
 from app.importing.loader import load
+from app.limits import limiter
 from app.main import app
 
 SAMPLE_FILE = Path(__file__).parent / "data" / "raspodela_primer.json"
@@ -68,6 +69,7 @@ def session(engine: Engine) -> Iterator[Session]:
 def client(session: Session) -> Iterator[TestClient]:
     """API klijent koji radi nad sesijom testa."""
     app.dependency_overrides[get_session] = lambda: session
+    limiter.reset()
     yield TestClient(app)
     app.dependency_overrides.clear()
 

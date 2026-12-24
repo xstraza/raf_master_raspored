@@ -19,8 +19,10 @@ from app.api.occurrence_changes import change_out
 from app.api.placement_changes import move_out
 from app.api.placements import placement_out
 from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart, WeekDayOut, WeekOut
+from app.config import settings
 from app.dated import in_semester, non_teaching_label, week_start
 from app.db import get_session
+from app.limits import rate_limit
 from app.models import (
     Allocation,
     ClassSession,
@@ -72,7 +74,11 @@ def list_allocations(
     return session.scalars(query).all()
 
 
-@router.get("/semesters/{semester_id}/schedule", response_model=ScheduleOut)
+# Prikaz rasporeda je zahtev koji će biti dostupan i čitaocima, pa mu je učestalost ograničena.
+schedule_limit = rate_limit("schedule", lambda: settings.schedule_rate_limit)
+
+
+@router.get("/semesters/{semester_id}/schedule", response_model=ScheduleOut, dependencies=[Depends(schedule_limit)])
 def get_schedule(semester_id: int, week: datetime.date | None = None, session: Session = Depends(get_session)):
     """Konačna verzija rasporeda semestra. Bez nje je spisak smeštaja prazan.
 
