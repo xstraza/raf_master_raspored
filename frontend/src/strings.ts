@@ -1,6 +1,7 @@
 // Sav tekst interfejsa je na jednom mestu, da bi kasnije mogao da se prevede.
 export const s = {
-  appTitle: "Raspored nastave",
+  appTitle: "RAFspored",
+  shortTitle: "RAFspored",
   nav: {
     home: "Početna",
     teachers: "Nastavnici",
@@ -18,6 +19,7 @@ export const s = {
   loadError: "Podaci nisu mogli da se učitaju.",
   noResults: "Nema podataka za izabrane filtere.",
   noData: "Nema podataka.",
+  noMatches: "Nema poklapanja.",
   all: "Svi",
   none: "—",
   add: "Dodaj",

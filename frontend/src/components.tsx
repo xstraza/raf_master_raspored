@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 
 import { ApiError } from "./api";
+import { searchOptions } from "./search";
 import { s } from "./strings";
 import type { Loaded } from "./useLoad";
 
@@ -26,6 +27,122 @@ export function Field({ label, children }: { label: string; children: ReactNode 
       <span>{label}</span>
       {children}
     </label>
+  );
+}
+
+/**
+ * Izbor jedne stavke kucanjem: polje prikazuje izabranu stavku, a kad dobije
+ * fokus prazni se i nudi listu koja se sužava dok se kuca. Strelice biraju,
+ * Enter potvrđuje, Escape ili izlazak iz polja vraća prethodni izbor.
+ */
+export function Combobox({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { id: number; label: string }[];
+  value: number;
+  onChange: (id: number) => void;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const activeItem = useRef<HTMLLIElement>(null);
+  // null znači da je lista zatvorena.
+  const [query, setQuery] = useState<string | null>(null);
+  const [active, setActive] = useState(0);
+
+  const selected = options.find((option) => option.id === value);
+  const found = query === null ? [] : searchOptions(options, query);
+  const activeIndex = Math.min(active, found.length - 1);
+
+  useEffect(() => {
+    activeItem.current?.scrollIntoView({ block: "nearest" });
+  }, [activeIndex, query]);
+
+  function openList() {
+    setQuery("");
+    setActive(Math.max(0, options.findIndex((option) => option.id === value)));
+  }
+
+  function choose(chosen: number) {
+    setQuery(null);
+    input.current?.blur();
+    if (chosen !== value) onChange(chosen);
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (query === null) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        openList();
+      }
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (found.length === 0) return;
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setActive((activeIndex + step + found.length) % found.length);
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      if (found[activeIndex]) choose(found[activeIndex].id);
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      setQuery(null);
+      input.current?.blur();
+    }
+  }
+
+  return (
+    <div className="field combobox">
+      <label htmlFor={id}>{label}</label>
+      <div className="combobox-box">
+        <input
+          ref={input}
+          id={id}
+          type="text"
+          role="combobox"
+          autoComplete="off"
+          spellCheck={false}
+          aria-expanded={query !== null}
+          aria-controls={`${id}-list`}
+          aria-autocomplete="list"
+          aria-activedescendant={found[activeIndex] ? `${id}-${found[activeIndex].id}` : undefined}
+          value={query ?? selected?.label ?? ""}
+          placeholder={selected?.label ?? s.search}
+          onFocus={openList}
+          onClick={() => query === null && openList()}
+          onBlur={() => setQuery(null)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActive(0);
+          }}
+          onKeyDown={onKeyDown}
+        />
+        {query !== null && (
+          // Pritisak na listu ne sme da oduzme fokus polju pre nego što se stavka izabere.
+          <ul id={`${id}-list`} role="listbox" aria-label={label} onMouseDown={(event) => event.preventDefault()}>
+            {found.map((option, index) => (
+              <li
+                key={option.id}
+                id={`${id}-${option.id}`}
+                ref={index === activeIndex ? activeItem : undefined}
+                role="option"
+                aria-selected={option.id === value}
+                className={index === activeIndex ? "active" : undefined}
+                onMouseMove={() => setActive(index)}
+                onClick={() => choose(option.id)}
+              >
+                {option.label}
+              </li>
+            ))}
+            {found.length === 0 && <li className="empty">{s.noMatches}</li>}
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
 
