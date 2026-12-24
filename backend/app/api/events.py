@@ -5,12 +5,13 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.api.errors import Conflict, get_or_404
 from app.api.occupancy import events_between, room_taken_by
 from app.api.schemas import EventCreate, EventOut, EventUpdate
 from app.dated import in_semester, week_start
 from app.db import get_session
-from app.models import ChangeLog, Event, Room, Semester
+from app.models import Event, Room, Semester
 
 router = APIRouter(tags=["događaji"])
 
@@ -86,7 +87,7 @@ def create_event(semester_id: int, data: EventCreate, session: Session = Depends
     event = Event(semester=semester, **values)
     session.add(event)
     session.flush()
-    session.add(ChangeLog(entity="event", entity_id=event.id, action="create", details=details(event)))
+    audit.record(session, "event", event.id, "create", details(event), subject=event.title, semester=semester)
     session.commit()
     return event_out(event)
 
@@ -101,9 +102,8 @@ def update_event(event_id: int, data: EventUpdate, session: Session = Depends(ge
 
     for field, value in values.items():
         setattr(event, field, value)
-    session.add(
-        ChangeLog(entity="event", entity_id=event.id, action="update", details={"from": before, "to": details(event)})
-    )
+    changes = {"from": before, "to": details(event)}
+    audit.record(session, "event", event.id, "update", changes, subject=event.title, semester=semester)
     session.commit()
     return event_out(event)
 
@@ -111,6 +111,6 @@ def update_event(event_id: int, data: EventUpdate, session: Session = Depends(ge
 @router.delete("/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_event(event_id: int, session: Session = Depends(get_session)):
     event = get_or_404(session, Event, event_id, NOT_FOUND)
-    session.add(ChangeLog(entity="event", entity_id=event.id, action="delete", details=details(event)))
+    audit.record(session, "event", event.id, "delete", details(event), subject=event.title, semester=event.semester)
     session.delete(event)
     session.commit()

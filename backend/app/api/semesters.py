@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app import audit
 from app.api.errors import Conflict, get_or_404
 from app.api.events import event_out
 from app.api.occupancy import (
@@ -22,7 +23,6 @@ from app.dated import in_semester, non_teaching_label, week_start
 from app.db import get_session
 from app.models import (
     Allocation,
-    ChangeLog,
     ClassSession,
     Course,
     Semester,
@@ -150,14 +150,8 @@ def start_semester(semester_id: int, data: SemesterStart, session: Session = Dep
         raise HTTPException(status_code=422, detail="Semestar nema konačnu verziju rasporeda.")
 
     semester.start_date, semester.end_date = data.start_date, data.end_date
-    session.add(
-        ChangeLog(
-            entity="semester",
-            entity_id=semester.id,
-            action="start",
-            details={"start_date": data.start_date.isoformat(), "end_date": data.end_date.isoformat()},
-        )
-    )
+    dates = {"start_date": data.start_date.isoformat(), "end_date": data.end_date.isoformat()}
+    audit.record(session, "semester", semester.id, "start", dates, semester=semester)
     session.commit()
     return semester
 
@@ -174,6 +168,6 @@ def stop_semester(semester_id: int, session: Session = Depends(get_session)):
 
     before = {"start_date": semester.start_date.isoformat(), "end_date": semester.end_date.isoformat()}
     semester.start_date, semester.end_date = None, None
-    session.add(ChangeLog(entity="semester", entity_id=semester.id, action="stop", details=before))
+    audit.record(session, "semester", semester.id, "stop", before, semester=semester)
     session.commit()
     return semester

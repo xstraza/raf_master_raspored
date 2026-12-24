@@ -58,7 +58,7 @@ Isti pojam se svuda zove isto: u ovom dokumentu, na dijagramima, u zadacima na t
 - Bez prijave se ne vidi ništa. Nastavnici i studenti se prijavljuju kao čitaoci ili raspored dobijaju kao izvezen fajl.
 - Prijava i uloge se uvode poslednje. Do tada sistem radi samo na lokalnom računaru. Obrazloženje i redosled su u [bezbednosnoj proceni](bezbednost.md).
 - Izmene u rasporedu po datumima unose samo administratori. Nastavnik koji otkazuje čas javlja se administratoru. Zahtev nastavnika koji administrator odobrava dolazi kasnije, ako bude potreban.
-- Sistem beleži ko je i kada napravio izmenu, najmanje za verzije rasporeda, ručna pomeranja, uvoze i sve izmene u rasporedu po datumima.
+- Sistem beleži ko je i kada napravio izmenu: matične podatke, ručna pomeranja, sve izmene u rasporedu po datumima, dostupnost i uvoze. Zapis nosi naziv izmenjenog podatka i semestar. Evidencija se pregleda na stranici „Evidencija izmena”, samo se čita, i uvoz je ne briše. Imejl nastavnika i tajne se u nju ne upisuju. Korisnik se upisuje od uvođenja prijave.
 
 ## 4. Funkcionalni zahtevi
 
@@ -71,7 +71,7 @@ Oznaka „prvi korak” stoji uz ono što ulazi u prvu isporuku.
 - Iz fajla nastaju nastavnici, studijski programi, predmeti i raspodela, a iz raspodele časovi. *Prvi korak.*
 - Fajl sadrži predmete svih osam semestara. Uvoz pravi zimski semestar (neparni semestri studija) i letnji semestar (parni) jedne školske godine. *Prvi korak.*
 - Nedoslednosti u fajlu prijavljuju se kao upozorenja i ne prekidaju uvoz. Primer: broj dodeljenih termina vežbi razlikuje se od broja navedenog na predmetu. *Prvi korak.*
-- Svaki novi uvoz briše postojeće podatke i puni bazu iznova. Ponašanje pri ponovnom uvozu u bazu koja se koristi je otvoreno pitanje.
+- Svaki novi uvoz briše postojeće podatke, osim korisničkih naloga i evidencije izmena, i puni bazu iznova. Posle uvoza raniji zapisi evidencije pokazuju na stare identifikatore, pa se čitaju po nazivu. Ponašanje pri ponovnom uvozu u bazu koja se koristi je otvoreno pitanje.
 - Dok je neki semestar pokrenut, uvoz se odbija, jer bi obrisao događaje i izmene termina, koji ne postoje ni u jednom fajlu. Komanda to preskače samo uz `--force`.
 - Vrednost „ponovci” u polju studijskog programa nije studijski program. Ponovci su studenti koji predmet nisu položili i slušaju ga ponovo naredne godine. Uvoz za takav predmet ne pravi studijski program, a ponovci se u sistemu vode kao grupa studenata.
 - Imena nastavnika su u fajlu velikim slovima. Uvoz ih upisuje sa velikim početnim slovom.
@@ -439,6 +439,9 @@ erDiagram
         string entity
         int entity_id
         string action
+        string subject
+        string academic_year
+        string term
         json details
     }
     NonTeachingPeriod {

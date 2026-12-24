@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.api.errors import Conflict, count, get_or_404
 from app.api.schemas import RoomCreate, RoomOut, RoomUpdate
 from app.db import get_session
@@ -10,6 +11,10 @@ from app.models import Placement, Room
 router = APIRouter(tags=["učionice"])
 
 NOT_FOUND = "Učionica ne postoji."
+
+
+def logged(room: Room) -> dict:
+    return {"name": room.name, "capacity": room.capacity, "room_type": room.room_type, "equipment": list(room.equipment)}
 
 
 def check_name_is_free(session: Session, name: str, except_id: int | None = None) -> None:
@@ -30,6 +35,8 @@ def create_room(data: RoomCreate, session: Session = Depends(get_session)):
     check_name_is_free(session, data.name)
     room = Room(**data.model_dump())
     session.add(room)
+    session.flush()
+    audit.record(session, "room", room.id, "create", logged(room), subject=room.name)
     session.commit()
     return room
 
@@ -40,8 +47,12 @@ def update_room(room_id: int, data: RoomUpdate, session: Session = Depends(get_s
     changes = data.model_dump(exclude_unset=True)
     if "name" in changes:
         check_name_is_free(session, changes["name"], except_id=room.id)
+    before = logged(room)
     for field, value in changes.items():
         setattr(room, field, value)
+    details = audit.difference(before, logged(room))
+    if details:
+        audit.record(session, "room", room.id, "update", details, subject=room.name)
     session.commit()
     return room
 
@@ -52,5 +63,6 @@ def delete_room(room_id: int, session: Session = Depends(get_session)):
     placements = count(session, Placement, Placement.room_id == room.id)
     if placements:
         raise Conflict(f"Učionica ne može da se obriše jer ima smeštaje. Broj smeštaja: {placements}.")
+    audit.record(session, "room", room.id, "delete", logged(room), subject=room.name)
     session.delete(room)
     session.commit()

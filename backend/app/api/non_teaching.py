@@ -5,11 +5,12 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.api.errors import Conflict, get_or_404
 from app.api.occupancy import class_meets_event
 from app.api.schemas import NonTeachingPeriodCreate, NonTeachingPeriodOut, NonTeachingPeriodUpdate
 from app.db import get_session
-from app.models import ChangeLog, NonTeachingPeriod, Semester
+from app.models import NonTeachingPeriod, Semester
 
 router = APIRouter(tags=["neradni periodi"])
 
@@ -51,7 +52,7 @@ def details(period: NonTeachingPeriod) -> dict:
 
 
 def log(session: Session, period: NonTeachingPeriod, action: str, details: dict) -> None:
-    session.add(ChangeLog(entity="non_teaching_period", entity_id=period.id, action=action, details=details))
+    audit.record(session, "non_teaching_period", period.id, action, details, subject=period.label, semester=period.semester)
 
 
 @router.get("/semesters/{semester_id}/non-teaching-periods", response_model=list[NonTeachingPeriodOut])
@@ -106,8 +107,8 @@ def update_non_teaching_period(
 @router.delete("/non-teaching-periods/{period_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_non_teaching_period(period_id: int, session: Session = Depends(get_session)):
     period = get_or_404(session, NonTeachingPeriod, period_id, NOT_FOUND)
-    semester, freed, before = period.semester, days_of(period), details(period)
+    semester, freed, before, label = period.semester, days_of(period), details(period), period.label
     session.delete(period)
     refuse_if_classes_return_onto_events(session, semester, freed)
-    session.add(ChangeLog(entity="non_teaching_period", entity_id=period_id, action="delete", details=before))
+    audit.record(session, "non_teaching_period", period_id, "delete", before, subject=label, semester=semester)
     session.commit()

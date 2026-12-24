@@ -5,13 +5,14 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.api.errors import Conflict, get_or_404
 from app.api.occupancy import calendar, class_conflicts
 from app.api.placements import placement_out
 from app.api.schemas import PlacementChangeCreate, PlacementChangeOut
 from app.dated import Calendar, Occurrence, week_start
 from app.db import get_session
-from app.models import ChangeLog, PlacementChange, Room, Semester
+from app.models import PlacementChange, Room, Semester
 
 router = APIRouter(tags=["trajna pomeranja"])
 
@@ -98,7 +99,8 @@ def move_permanently(semester_id: int, data: PlacementChangeCreate, session: Ses
     session.flush()
     action = "create" if before is None else "update"
     log = details(move) if before is None else {"from": before, "to": details(move)}
-    session.add(ChangeLog(entity="placement_change", entity_id=move.id, action=action, details=log))
+    subject = audit.class_name(move.class_session)
+    audit.record(session, "placement_change", move.id, action, log, subject=subject, semester=semester)
     session.commit()
     return move_out(calendar(session, semester), move)
 
@@ -110,9 +112,10 @@ def delete_placement_change(move_id: int, session: Session = Depends(get_session
     semester = session.get(Semester, move.class_session.allocation.semester_id, with_for_update=True)
     dated = calendar(session, semester)
     before, class_session_id, monday = details(move), move.class_session_id, move.week_start
+    subject = audit.class_name(move.class_session)
     dated.moves[:] = [other for other in dated.moves if other.id != move.id]
     refuse_conflicts(session, dated, class_session_id, monday, "Trajno pomeranje ne može da se obriše.")
 
     session.delete(move)
-    session.add(ChangeLog(entity="placement_change", entity_id=move_id, action="delete", details=before))
+    audit.record(session, "placement_change", move_id, "delete", before, subject=subject, semester=semester)
     session.commit()

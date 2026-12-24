@@ -1674,3 +1674,18 @@ button.link {
 .availability-copy select {
   min-width: 10rem;
 }
+
+/* Evidencija izmena */
+.change-log td {
+  vertical-align: top;
+}
+
+.change-log .moment {
+  white-space: nowrap;
+}
+
+.change-log .log-semester {
+  display: block;
+  color: var(--muted);
+  font-size: 0.85em;
+}

@@ -240,6 +240,21 @@ export type Evaluation = {
   teachers: { teacher_id: number; score: number; hard_violations: number }[];
 };
 
+/** Zapis evidencije izmena. `details` zavisi od vrste podatka i izmene. */
+export type ChangeLog = {
+  id: number;
+  at: string;
+  /** Ime korisnika, ili ništa za izmene iz komandne linije i one pre uvođenja prijave. */
+  user: string | null;
+  entity: string;
+  action: string;
+  /** Naziv izmenjenog podatka u trenutku izmene. */
+  subject: string | null;
+  academic_year: string | null;
+  term: Term | null;
+  details: Record<string, unknown>;
+};
+
 export type Health = { status: string; database: string };
 
 type Params = Record<string, string | number | null | undefined>;
@@ -293,6 +308,9 @@ export const api = {
   courses: (params: { q?: string; study_program_id?: number | null; study_semester?: number | null } = {}) =>
     get<Course[]>("/api/courses", params),
   semesters: () => get<Semester[]>("/api/semesters"),
+  /** Najnoviji prvi. `before` je id poslednjeg prikazanog zapisa. */
+  changeLogs: (params: { semester_id?: number | null; entity?: string; before?: number | null; limit?: number } = {}) =>
+    get<ChangeLog[]>("/api/change-logs", params),
   startSemester: (id: number, start_date: string, end_date: string) =>
     post<Semester>(`/api/semesters/${id}/start`, { start_date, end_date }),
   stopSemester: (id: number) => send<Semester>("DELETE", `/api/semesters/${id}/start`),

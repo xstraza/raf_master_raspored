@@ -5,13 +5,14 @@ import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.api.errors import Conflict, get_or_404
 from app.api.occupancy import calendar, class_meets_event, makeup_conflict
 from app.api.placements import placement_out
 from app.api.schemas import ChangeStatus, Makeup, OccurrenceCancel, OccurrenceChangeOut, OccurrenceChangeUpdate
 from app.dated import Calendar, Occurrence, in_semester, week_start
 from app.db import get_session
-from app.models import ChangeLog, OccurrenceChange, Room, Semester
+from app.models import OccurrenceChange, Room, Semester
 
 router = APIRouter(tags=["izmene termina"])
 
@@ -105,6 +106,11 @@ def schedule_makeup(session: Session, dated: Calendar, change: OccurrenceChange,
     change.new_room_id = room.id
 
 
+def log(session: Session, change: OccurrenceChange, semester: Semester, action: str, details: dict) -> None:
+    subject = audit.class_name(change.class_session)
+    audit.record(session, "occurrence_change", change.id, action, details, subject=subject, semester=semester)
+
+
 def locked(session: Session, change_id: int) -> tuple[OccurrenceChange, Semester]:
     """Izmena termina i njen semestar, zaključan da dva istovremena unosa ne bi zauzela isti termin."""
     change = get_or_404(session, OccurrenceChange, change_id, NOT_FOUND)
@@ -160,7 +166,7 @@ def cancel_occurrence(semester_id: int, data: OccurrenceCancel, session: Session
     session.add(change)
     session.flush()
     action = "cancel" if data.makeup is None else "move"
-    session.add(ChangeLog(entity="occurrence_change", entity_id=change.id, action=action, details=details(change)))
+    log(session, change, semester, action, details(change))
     session.commit()
     return change_out(calendar(session, semester), change)
 
@@ -172,14 +178,7 @@ def set_makeup(change_id: int, data: Makeup, session: Session = Depends(get_sess
     dated = calendar(session, semester)
     before = makeup_details(change)
     schedule_makeup(session, dated, change, data)
-    session.add(
-        ChangeLog(
-            entity="occurrence_change",
-            entity_id=change.id,
-            action="makeup",
-            details={"from": before, "to": makeup_details(change)},
-        )
-    )
+    log(session, change, semester, "makeup", {"from": before, "to": makeup_details(change)})
     session.commit()
     return change_out(calendar(session, semester), change)
 
@@ -192,14 +191,7 @@ def update_change(change_id: int, data: OccurrenceChangeUpdate, session: Session
         raise Conflict("Termin ima nadoknadu, pa ne može da bude „bez nadoknade”. Prvo uklonite nadoknadu.")
     if change.no_makeup != data.no_makeup:
         change.no_makeup = data.no_makeup
-        session.add(
-            ChangeLog(
-                entity="occurrence_change",
-                entity_id=change.id,
-                action="no_makeup",
-                details={"no_makeup": data.no_makeup},
-            )
-        )
+        log(session, change, semester, "no_makeup", {"no_makeup": data.no_makeup})
     session.commit()
     return change_out(calendar(session, semester), change)
 
@@ -212,11 +204,7 @@ def remove_makeup(change_id: int, session: Session = Depends(get_session)):
         raise Conflict("Termin nema nadoknadu.")
     before = makeup_details(change)
     change.new_date, change.new_start_slot, change.new_room = None, None, None
-    session.add(
-        ChangeLog(
-            entity="occurrence_change", entity_id=change.id, action="makeup", details={"from": before, "to": None}
-        )
-    )
+    log(session, change, semester, "makeup", {"from": before, "to": None})
     session.commit()
     return change_out(calendar(session, semester), change)
 
@@ -225,7 +213,7 @@ def remove_makeup(change_id: int, session: Session = Depends(get_session)):
 def restore_occurrence(change_id: int, session: Session = Depends(get_session)):
     """Poništava izmenu termina, sa nadoknadom ako je ima: termin se vraća na svoje mesto, ako je ono još slobodno."""
     change, semester = locked(session, change_id)
-    before, day = details(change), change.original_date
+    before, day, subject = details(change), change.original_date, audit.class_name(change.class_session)
 
     session.delete(change)
     session.flush()
@@ -233,5 +221,5 @@ def restore_occurrence(change_id: int, session: Session = Depends(get_session)):
     if collision is not None:
         session.rollback()
         raise Conflict(f"Termin ne može da se vrati: {collision}. Prvo oslobodite taj termin.")
-    session.add(ChangeLog(entity="occurrence_change", entity_id=change_id, action="restore", details=before))
+    audit.record(session, "occurrence_change", change_id, "restore", before, subject=subject, semester=semester)
     session.commit()

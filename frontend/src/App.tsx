@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import Layout from "./Layout";
 import AllocationsPage from "./pages/AllocationsPage";
 import AvailabilityPage from "./pages/AvailabilityPage";
+import ChangeLogPage from "./pages/ChangeLogPage";
 import ChangesPage from "./pages/ChangesPage";
 import CoursesPage from "./pages/CoursesPage";
 import EventsPage from "./pages/EventsPage";
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="raspored" element={<SchedulePage />} />
           <Route path="otkazani-casovi" element={<ChangesPage />} />
           <Route path="dogadjaji" element={<EventsPage />} />
+          <Route path="evidencija" element={<ChangeLogPage />} />
           <Route path="*" element={<HomePage />} />
         </Route>
       </Routes>

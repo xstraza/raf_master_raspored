@@ -2,7 +2,7 @@
 
     python -m app.importing data/raspored.json --academic-year 2026/27
 
-Briše postojeće podatke (osim korisničkih naloga) i učitava fajl. Fajl je raspored
+Briše postojeće podatke (osim korisničkih naloga i evidencije izmena) i učitava fajl. Fajl je raspored
 sa časovima i terminima, ili samo raspodela nastave.
 
 Dok je neki semestar pokrenut, uvoz se odbija: obrisao bi događaje i izmene termina,
@@ -18,6 +18,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.importing.data import ImportFileError
 from app.importing.loader import ImportReport, load
 from app.importing.schedule_reader import read_import_file
@@ -55,6 +56,7 @@ def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Sessio
                 print("  Ako to zaista treba, ponovite komandu sa --force.", file=sys.stderr)
                 return 1
             report = load(session, data, arguments.academic_year)
+            log_import(session, report, arguments)
             session.commit()
     except ImportFileError as error:
         print("Uvoz nije uspeo. Ništa nije izmenjeno.", file=sys.stderr)
@@ -64,6 +66,23 @@ def main(argv: Sequence[str] | None = None, session_factory: Callable[[], Sessio
 
     print_report(report, arguments.academic_year)
     return 0
+
+
+def log_import(session: Session, report: ImportReport, arguments: argparse.Namespace) -> None:
+    """Uvoz briše i ponovo numeriše podatke, pa raniji zapisi posle njega pokazuju na stare identifikatore."""
+    details = {
+        "academic_year": arguments.academic_year,
+        "forced": arguments.force,
+        "teachers": report.teachers,
+        "study_programs": report.study_programs,
+        "courses": report.courses,
+        "class_sessions": sum(report.class_sessions.values()),
+        "placements": report.placements,
+        "rooms": report.rooms,
+        "student_groups": report.student_groups,
+        "warnings": len(report.warnings),
+    }
+    audit.record(session, "import", None, "import", details, subject=arguments.path.name)
 
 
 def started_semesters(session: Session) -> list[str]:
