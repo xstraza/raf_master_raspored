@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from "react-router";
+import { useEffect } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
 
 import { s } from "./strings";
 
@@ -17,10 +18,22 @@ const links = [
 ];
 
 export default function Layout() {
+  const { pathname } = useLocation();
+
+  // Nepoznata putanja prikazuje početnu stranu, pa i naslov kartice prati nju.
+  useEffect(() => {
+    const path = pathname.replace(/\/+$/, "") || "/";
+    const current = links.find((link) => link.to === path) ?? links[0];
+    document.title = `${s.shortTitle} | ${current.label}`;
+  }, [pathname]);
+
   return (
     <>
       <header className="top">
-        <span className="brand">{s.appTitle}</span>
+        <span className="brand">
+          <img src="/favicon-192x192.png" alt="" width="28" height="28" />
+          {s.appTitle}
+        </span>
         <nav>
           {links.map((link) => (
             <NavLink key={link.to} to={link.to} end={link.to === "/"}>

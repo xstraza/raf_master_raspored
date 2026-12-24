@@ -25,7 +25,7 @@ import {
   type EventDraft,
 } from "../events";
 import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
-import { Field, FormDialog } from "../components";
+import { Combobox, Field, FormDialog } from "../components";
 import { s } from "../strings";
 import { clock, slotLabel, slotMinute } from "../time";
 import { useLoad } from "../useLoad";
@@ -1173,15 +1173,13 @@ export default function SchedulePage() {
       {semesterBar}
       <div className="filters">
         {viewSwitch}
-        <Field label={s.schedule.modes[mode]}>
-          <select value={selectedId} onChange={(event) => show({ po: mode, id: event.target.value })}>
-            {choices.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <Combobox
+          key={mode}
+          label={s.schedule.modes[mode]}
+          options={choices}
+          value={selectedId}
+          onChange={(id) => show({ po: mode, id: String(id) })}
+        />
         {weekPicker}
         {mode === "ucionica" && week !== null && (
           <button

@@ -28,6 +28,9 @@ body {
 }
 
 .brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   font-weight: 600;
 }
 
@@ -88,6 +91,61 @@ h1 {
   font: inherit;
   color: var(--text);
   background: white;
+}
+
+.combobox-box {
+  position: relative;
+}
+
+.combobox input {
+  width: 18rem;
+}
+
+.combobox input:focus::placeholder {
+  color: var(--muted);
+}
+
+.combobox ul {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  min-width: 100%;
+  max-width: 28rem;
+  max-height: 20rem;
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  box-shadow: 0 8px 28px rgb(28 35 48 / 22%);
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.combobox li {
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.combobox li.active {
+  background: var(--surface);
+}
+
+.combobox li[aria-selected="true"] {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.combobox li.empty {
+  color: var(--muted);
+  cursor: default;
 }
 
 .count,
