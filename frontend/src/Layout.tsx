@@ -15,6 +15,7 @@ const links = [
   { to: "/raspored", label: s.nav.schedule },
   { to: "/otkazani-casovi", label: s.nav.changes },
   { to: "/dogadjaji", label: s.nav.events },
+  { to: "/evidencija", label: s.nav.changeLog },
 ];
 
 export default function Layout() {

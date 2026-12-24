@@ -9,7 +9,7 @@ from sqlalchemy.sql import expression
 
 from app.db import Base
 from app.models.master import Room, User
-from app.models.semester import ClassSession, Semester
+from app.models.semester import ClassSession, Semester, Term
 from app.models.types import JSON_OBJECT_DEFAULT, JSONB, enum_column
 
 
@@ -135,9 +135,15 @@ class GenerationRun(Base):
 
 
 class ChangeLog(Base):
-    """Evidencija izmena: ko je, kada i šta promenio."""
+    """Evidencija izmena: ko je, kada i šta promenio.
+
+    Zapis je čitljiv i kad izmenjeni podatak više ne postoji: `subject` je njegov naziv u
+    trenutku izmene, a semestar je upisan godinom i delom godine, ne identifikatorom.
+    Uvoz briše i ponovo numeriše ostale tabele, a ovu ne dira.
+    """
 
     __tablename__ = "change_logs"
+    __table_args__ = (Index("ix_change_logs_semester", "academic_year", "term"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
@@ -145,6 +151,11 @@ class ChangeLog(Base):
     entity: Mapped[str] = mapped_column(String(100))
     entity_id: Mapped[int | None]
     action: Mapped[str] = mapped_column(String(50))
+    # Na čemu je izmena, na primer "Kompajleri, predavanja, Petrović".
+    subject: Mapped[str | None] = mapped_column(String(255))
+    # Semestar na koji se izmena odnosi. Prazno za matične podatke i uvoz.
+    academic_year: Mapped[str | None] = mapped_column(String(9))
+    term: Mapped[Term | None] = mapped_column(enum_column(Term))
     details: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=JSON_OBJECT_DEFAULT)
 
     user: Mapped[User | None] = relationship()

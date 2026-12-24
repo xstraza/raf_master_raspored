@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.api.errors import Conflict, count, get_or_404
 from app.api.schemas import StudyProgramCreate, StudyProgramOut, StudyProgramUpdate
 from app.db import get_session
@@ -11,6 +12,10 @@ from app.models.master import course_study_programs
 router = APIRouter(tags=["studijski programi"])
 
 NOT_FOUND = "Studijski program ne postoji."
+
+
+def logged(program: StudyProgram) -> dict:
+    return {"code": program.code, "name": program.name}
 
 
 def programs_by_id(session: Session, ids: list[int]) -> list[StudyProgram]:
@@ -39,6 +44,8 @@ def create_study_program(data: StudyProgramCreate, session: Session = Depends(ge
     check_code_is_free(session, data.code)
     program = StudyProgram(**data.model_dump())
     session.add(program)
+    session.flush()
+    audit.record(session, "study_program", program.id, "create", logged(program), subject=program.code)
     session.commit()
     return program
 
@@ -49,8 +56,12 @@ def update_study_program(program_id: int, data: StudyProgramUpdate, session: Ses
     changes = data.model_dump(exclude_unset=True)
     if "code" in changes:
         check_code_is_free(session, changes["code"], except_id=program.id)
+    before = logged(program)
     for field, value in changes.items():
         setattr(program, field, value)
+    details = audit.difference(before, logged(program))
+    if details:
+        audit.record(session, "study_program", program.id, "update", details, subject=program.code)
     session.commit()
     return program
 
@@ -70,5 +81,7 @@ def delete_study_program(program_id: int, confirm: bool = False, session: Sessio
             f"Studijski program je naveden na predmetima i brisanjem se uklanja sa njih. Broj predmeta: {courses}.",
             can_confirm=True,
         )
+    details = {**logged(program), "removed_from_courses": courses}
+    audit.record(session, "study_program", program.id, "delete", details, subject=program.code)
     session.delete(program)
     session.commit()

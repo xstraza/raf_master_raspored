@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app import audit
 from app.api.errors import Conflict, get_or_404
 from app.api.schemas import (
     AvailabilityClass,
@@ -24,7 +25,7 @@ from app.constraints import InvalidConstraint, feasibility, new_constraint, time
 from app.constraints.evaluator import evaluate
 from app.constraints.time_window import DEFAULT_PRIORITY, Kind
 from app.db import get_session
-from app.models import Allocation, ChangeLog, ClassSession, Constraint, ScheduleVersion, Semester, Teacher
+from app.models import Allocation, ClassSession, Constraint, ScheduleVersion, Semester, Teacher
 
 router = APIRouter(tags=["ograničenja"])
 
@@ -150,7 +151,7 @@ def set_availability(
     Čuvanje potvrđuje unos koji je preuzet iz drugog semestra.
     """
     semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
-    get_or_404(session, Teacher, teacher_id, "Nastavnik ne postoji.")
+    teacher = get_or_404(session, Teacher, teacher_id, "Nastavnik ne postoji.")
     before = availability_out(teacher_id, time_window.teacher_windows(session, semester_id, teacher_id))
 
     def window(kind: Kind, cells: list, **rest) -> dict:
@@ -175,14 +176,9 @@ def set_availability(
     session.flush()
 
     after = availability_out(teacher_id, time_window.teacher_windows(session, semester_id, teacher_id))
-    session.add(
-        ChangeLog(
-            entity="availability",
-            entity_id=teacher_id,
-            action="update",
-            details={"semester_id": semester_id, "from": summary(before), "to": summary(after)},
-        )
-    )
+    changes = {"semester_id": semester_id, "from": summary(before), "to": summary(after)}
+    subject = audit.teacher_name(teacher)
+    audit.record(session, "availability", teacher_id, "update", changes, subject=subject, semester=semester)
     session.commit()
     return after
 
@@ -238,14 +234,10 @@ def copy_availability(semester_id: int, data: AvailabilityCopy, session: Session
         session.rollback()
         raise HTTPException(status_code=422, detail=str(error)) from error
 
-    session.add(
-        ChangeLog(
-            entity="availability",
-            entity_id=data.teacher_id,
-            action="copy",
-            details={"semester_id": target.id, "from_semester_id": source.id, "teachers": copied},
-        )
-    )
+    teacher = None if data.teacher_id is None else session.get(Teacher, data.teacher_id)
+    counts = {"semester_id": target.id, "from_semester_id": source.id, "teachers": copied}
+    subject = None if teacher is None else audit.teacher_name(teacher)
+    audit.record(session, "availability", data.teacher_id, "copy", counts, subject=subject, semester=target)
     session.commit()
     return AvailabilityCopyOut(copied=copied, skipped=len(available) - copied)
 

@@ -10,6 +10,7 @@ from app.db import Base
 from app.importing.data import CourseData, ImportData, ImportFileError, SessionData
 from app.models import (
     Allocation,
+    ChangeLog,
     ClassSession,
     ClassType,
     Course,
@@ -213,8 +214,9 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
 
 
 def _clear(session: Session) -> None:
-    """Briše sve podatke osim korisničkih naloga."""
-    tables = [name for name in Base.metadata.tables if name != User.__tablename__]
+    """Briše sve podatke osim korisničkih naloga i evidencije izmena."""
+    kept = {User.__tablename__, ChangeLog.__tablename__}
+    tables = [name for name in Base.metadata.tables if name not in kept]
     session.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
     session.expunge_all()
 

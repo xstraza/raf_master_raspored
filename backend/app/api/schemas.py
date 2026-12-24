@@ -70,6 +70,21 @@ class SemesterOut(ApiModel):
     end_date: datetime.date | None
 
 
+class ChangeLogOut(ApiModel):
+    """Jedan zapis evidencije izmena."""
+
+    id: int
+    at: datetime.datetime
+    # Ime korisnika. Prazno za izmene iz komandne linije i one pre uvođenja prijave.
+    user: str | None
+    entity: str
+    action: str
+    subject: str | None
+    academic_year: str | None
+    term: Term | None
+    details: dict
+
+
 class SemesterStart(BaseModel):
     """Prvi i poslednji dan nastave semestra koji se pokreće."""
 

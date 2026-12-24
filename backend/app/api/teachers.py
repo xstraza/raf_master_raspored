@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app import audit
 from app.api.errors import Conflict, count, get_or_404
 from app.api.schemas import TeacherCreate, TeacherOut, TeacherUpdate
 from app.api.search import escape_like
@@ -12,6 +13,11 @@ from app.models import Allocation, ClassSession, Teacher, TeacherTitle
 NOT_FOUND = "Nastavnik ne postoji."
 
 router = APIRouter(tags=["nastavnici"])
+
+
+def logged(teacher: Teacher) -> dict:
+    """Imejl je lični podatak koji evidenciji ne treba. Beleži se samo da je promenjen."""
+    return {"first_name": teacher.first_name, "last_name": teacher.last_name, "title": teacher.title}
 
 
 @router.get("/teachers", response_model=list[TeacherOut])
@@ -45,6 +51,8 @@ def create_teacher(data: TeacherCreate, session: Session = Depends(get_session))
     check_email_is_free(session, data.email)
     teacher = Teacher(**data.model_dump())
     session.add(teacher)
+    session.flush()
+    audit.record(session, "teacher", teacher.id, "create", logged(teacher), subject=audit.teacher_name(teacher))
     session.commit()
     return teacher
 
@@ -55,8 +63,14 @@ def update_teacher(teacher_id: int, data: TeacherUpdate, session: Session = Depe
     changes = data.model_dump(exclude_unset=True)
     if "email" in changes:
         check_email_is_free(session, changes["email"], except_id=teacher.id)
+    before, email = logged(teacher), teacher.email
     for field, value in changes.items():
         setattr(teacher, field, value)
+    details = audit.difference(before, logged(teacher)) or {}
+    if teacher.email != email:
+        details["email_changed"] = True
+    if details:
+        audit.record(session, "teacher", teacher.id, "update", details, subject=audit.teacher_name(teacher))
     session.commit()
     return teacher
 
@@ -73,5 +87,6 @@ def delete_teacher(teacher_id: int, session: Session = Depends(get_session)):
         )
     # Ograničenja nose nastavnika u parametrima, pa ih baza ne briše sama.
     time_window.delete_teacher_windows(session, teacher.id)
+    audit.record(session, "teacher", teacher.id, "delete", logged(teacher), subject=audit.teacher_name(teacher))
     session.delete(teacher)
     session.commit()

@@ -4,13 +4,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
+from app import audit
 from app.api.errors import Conflict, get_or_404
 from app.api.schemas import PlacementMove, PlacementOut
 from app.dated import Occurrence
 from app.db import get_session
 from app.models import (
     Allocation,
-    ChangeLog,
     ClassSession,
     Course,
     Placement,
@@ -110,13 +110,8 @@ def move_placement(placement_id: int, data: PlacementMove, session: Session = De
 
     before = {"day": placement.day, "start_slot": placement.start_slot, "room_id": placement.room_id}
     placement.day, placement.start_slot, placement.room = data.day, data.start_slot, room
-    session.add(
-        ChangeLog(
-            entity="placement",
-            entity_id=placement.id,
-            action="move",
-            details={"from": before, "to": {"day": data.day, "start_slot": data.start_slot, "room_id": room_id}},
-        )
-    )
+    changes = {"from": before, "to": {"day": data.day, "start_slot": data.start_slot, "room_id": room_id}}
+    subject = audit.class_name(placement.class_session)
+    audit.record(session, "placement", placement.id, "move", changes, subject=subject, semester=semester)
     session.commit()
     return placement_out(placement)

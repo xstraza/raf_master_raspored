@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app import audit
 from app.api.errors import Conflict, count, get_or_404
 from app.api.schemas import CourseCreate, CourseOut, CourseUpdate
 from app.api.search import escape_like
@@ -12,6 +13,22 @@ from app.models import Allocation, Course, StudyProgram
 router = APIRouter(tags=["predmeti"])
 
 NOT_FOUND = "Predmet ne postoji."
+
+LOGGED = (
+    "name",
+    "study_semester",
+    "lecture_hours",
+    "exercise_hours",
+    "practicum_hours",
+    "mandatory",
+    "lecture_sessions",
+    "exercise_sessions",
+)
+
+
+def logged(course: Course) -> dict:
+    programs = sorted(program.code for program in course.study_programs)
+    return {**{field: getattr(course, field) for field in LOGGED}, "study_programs": programs}
 
 
 @router.get("/courses", response_model=list[CourseOut])
@@ -41,6 +58,8 @@ def create_course(data: CourseCreate, session: Session = Depends(get_session)):
     fields = data.model_dump(exclude={"study_program_ids"})
     course = Course(**fields, study_programs=programs_by_id(session, data.study_program_ids))
     session.add(course)
+    session.flush()
+    audit.record(session, "course", course.id, "create", logged(course), subject=course.name)
     session.commit()
     return course
 
@@ -50,10 +69,14 @@ def update_course(course_id: int, data: CourseUpdate, session: Session = Depends
     """Menja samo predmet. Postojeći časovi i raspodele ostaju kakvi jesu."""
     course = get_or_404(session, Course, course_id, NOT_FOUND)
     changes = data.model_dump(exclude_unset=True)
+    before = logged(course)
     if "study_program_ids" in changes:
         course.study_programs = programs_by_id(session, changes.pop("study_program_ids"))
     for field, value in changes.items():
         setattr(course, field, value)
+    details = audit.difference(before, logged(course))
+    if details:
+        audit.record(session, "course", course.id, "update", details, subject=course.name)
     session.commit()
     return course
 
@@ -64,5 +87,6 @@ def delete_course(course_id: int, session: Session = Depends(get_session)):
     allocations = count(session, Allocation, Allocation.course_id == course.id)
     if allocations:
         raise Conflict(f"Predmet ne može da se obriše jer ima raspodele. Broj raspodela: {allocations}.")
+    audit.record(session, "course", course.id, "delete", logged(course), subject=course.name)
     session.delete(course)
     session.commit()

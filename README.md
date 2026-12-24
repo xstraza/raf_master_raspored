@@ -45,7 +45,7 @@ uv run python -m app.importing.convert ../data/trenutni_raspored.csv ../data/ras
 
 ### Uvoz
 
-Uvoz briše postojeće podatke (osim korisničkih naloga) i učitava fajl. Iz fajla sa rasporedom nastaju i učionice, grupe, časovi sa terminima i konačna verzija rasporeda zimskog semestra, koja se vidi na stranici Raspored.
+Uvoz briše postojeće podatke (osim korisničkih naloga i evidencije izmena) i učitava fajl. Iz fajla sa rasporedom nastaju i učionice, grupe, časovi sa terminima i konačna verzija rasporeda zimskog semestra, koja se vidi na stranici Raspored.
 
 ```bash
 docker compose exec backend python -m app.importing /data/raspored.json --academic-year 2026/27
