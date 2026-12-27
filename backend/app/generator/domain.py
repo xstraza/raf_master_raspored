@@ -6,6 +6,7 @@ zavisi od ostalih časova, i to govore tabele zauzeća.
 """
 
 from app.constraints import TYPES, basic
+from app.scheduling.occupancy import Occupancy
 from app.scheduling.problem import ClassSpec, Problem, RoomSpec, Spot
 
 NO_ROOM = "Nijedna učionica ne odgovara času po tipu, opremi i kapacitetu."
@@ -51,6 +52,22 @@ class Domains:
             self._spots[cls.id] = found
         return self._spots[cls.id]
 
+    def empty(self) -> list[ClassSpec]:
+        """Časovi koji nemaju nijedno moguće mesto, po identifikatoru."""
+        return [cls for cls in sorted(self.problem.classes, key=lambda cls: cls.id) if not self.spots(cls)]
+
     def why_empty(self, cls: ClassSpec) -> str:
         """Zašto čas nema nijedno moguće mesto."""
         return NO_TIME if self.rooms(cls) else NO_ROOM
+
+
+def why_taken(occupancy: Occupancy, cls: ClassSpec, spots: list[Spot]) -> str:
+    """Zašto čas nije stao ni na jedno od svojih mogućih mesta: ko je na koliko njih zauzet."""
+    teacher = groups = room = 0
+    for spot in spots:
+        by_teacher, by_group, by_room = occupancy.blockers(cls, spot)
+        teacher, groups, room = teacher + by_teacher, groups + by_group, room + by_room
+    return (
+        f"Sva moguća mesta su zauzeta. Od {len(spots)} mesta nastavnik je zauzet na {teacher}, "
+        f"neka grupa na {groups}, a učionica na {room}."
+    )

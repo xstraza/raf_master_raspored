@@ -103,7 +103,10 @@ def test_class_that_does_not_fit_is_reported_with_a_reason():
 
     assert sorted(solution.placements) == [1, 2]
     assert [(u.class_id, u.reason) for u in solution.unplaced] == [
-        (3, "Nema termina u kom su slobodni nastavnik, sve grupe i odgovarajuća učionica.")
+        (
+            3,
+            "Sva moguća mesta su zauzeta. Od 6 mesta nastavnik je zauzet na 6, neka grupa na 0, a učionica na 3.",
+        )
     ]
     assert solution.status is Status.PARTIAL
     assert hard_violations(given, solution.placements) == 0
