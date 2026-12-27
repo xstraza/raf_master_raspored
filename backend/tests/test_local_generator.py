@@ -35,6 +35,11 @@ def unavailable(teacher: int, cells: list) -> ConstraintSpec:
     return ConstraintSpec(id=teacher, type="time_window", parameters=parameters, is_hard=True)
 
 
+def settings(max_steps: int | None = 3000, **more) -> SolveSettings:
+    """Pretraga ograničena brojem koraka, da testovi ne čekaju vremensko ograničenje."""
+    return SolveSettings(max_steps=max_steps, **more)
+
+
 def week(seed: int = 0) -> Problem:
     """Tri nastavnika, četiri grupe i dvanaest časova u nedelji od pet dana po šest slotova."""
     rng = random.Random(seed)
@@ -53,7 +58,7 @@ def test_own_generator_is_registered_behind_the_contract():
 def test_every_class_is_placed_without_a_hard_violation(seed):
     given = week()
 
-    solution = solve(given, SolveSettings(seed=seed))
+    solution = solve(given, settings(seed=seed))
 
     assert (solution.status, solution.unplaced) == (Status.COMPLETE, [])
     assert sorted(solution.placements) == list(range(1, 13))
@@ -61,11 +66,11 @@ def test_every_class_is_placed_without_a_hard_violation(seed):
 
 
 def test_same_input_and_seed_give_the_same_solution():
-    assert solve(week(), SolveSettings(seed=7)) == solve(week(), SolveSettings(seed=7))
+    assert solve(week(), settings(seed=7)) == solve(week(), settings(seed=7))
 
 
 def test_another_seed_gives_another_solution():
-    solutions = {tuple(sorted(solve(week(), SolveSettings(seed=seed)).placements.items())) for seed in range(5)}
+    solutions = {tuple(sorted(solve(week(), settings(seed=seed)).placements.items())) for seed in range(5)}
 
     assert len(solutions) > 1
 
@@ -92,7 +97,7 @@ def test_the_hardest_class_gets_its_only_spot_before_others_take_it():
     )
 
     for seed in range(20):
-        solution = solve(given, SolveSettings(seed=seed))
+        solution = solve(given, settings(seed=seed))
         assert solution.status is Status.COMPLETE
         assert solution.placements[9] == Spot(0, 0, HALL)
         assert evaluate_schedule(given, solution.placements).hard_violations == 0
@@ -105,7 +110,7 @@ def test_class_without_a_possible_spot_stops_the_run_before_the_search():
         lesson(3, teacher=3, duration=5),
     )
 
-    solution = solve(given, SolveSettings())
+    solution = solve(given, settings())
 
     assert solution.placements == {}
     assert [(u.class_id, u.reason) for u in solution.unplaced] == [
@@ -118,7 +123,7 @@ def test_class_without_a_possible_spot_stops_the_run_before_the_search():
 def test_locked_placements_in_conflict_stop_the_run_before_the_search():
     given = problem(lesson(1), lesson(2), lesson(3, teacher=2), locked={1: Spot(0, 0, LAB), 2: Spot(0, 1, HALL)})
 
-    solution = solve(given, SolveSettings())
+    solution = solve(given, settings())
 
     assert solution.placements == {}
     assert [(u.class_id, u.reason) for u in solution.unplaced] == [
@@ -133,7 +138,7 @@ def test_locked_placements_stay_where_they_are():
     given = Problem(given.days, given.slots_per_day, given.rooms, given.classes, locked=locked)
 
     for seed in range(5):
-        solution = solve(given, SolveSettings(seed=seed))
+        solution = solve(given, settings(seed=seed))
         assert {id: solution.placements[id] for id in locked} == locked
         assert evaluate_schedule(given, solution.placements).hard_violations == 0
 
@@ -142,7 +147,7 @@ def test_class_without_a_free_spot_is_reported_with_who_is_taken():
     # Jedan dan od četiri slota, a nastavnik ima tri časa od po dva slota.
     given = problem(lesson(1), lesson(2), lesson(3), days=(0,))
 
-    solution = solve(given, SolveSettings(max_steps=200))
+    solution = solve(given, settings(max_steps=200))
 
     assert len(solution.placements) == 2
     assert solution.status is Status.PARTIAL
@@ -151,13 +156,14 @@ def test_class_without_a_free_spot_is_reported_with_who_is_taken():
     assert evaluate_schedule(given, solution.placements).hard_violations == 0
 
 
-def test_improve_mode_keeps_the_initial_placements_that_are_still_possible():
+def test_improve_mode_starts_from_the_initial_placements_that_are_still_possible():
     given = week()
-    first = solve(given, SolveSettings(seed=1)).placements
+    first = solve(given, settings(seed=1)).placements
     initial = {id: spot for id, spot in first.items() if id != 5}
     again = Problem(given.days, given.slots_per_day, given.rooms, given.classes, initial=initial)
 
-    solution = solve(again, SolveSettings(seed=99, mode=Mode.IMPROVE))
+    # Bez koraka pretrage se vidi samo početni raspored.
+    solution = solve(again, settings(seed=99, mode=Mode.IMPROVE, max_steps=0))
 
     assert {id: solution.placements[id] for id in initial} == initial
     assert solution.status is Status.COMPLETE
@@ -167,7 +173,7 @@ def test_improve_mode_keeps_the_initial_placements_that_are_still_possible():
 def test_improve_mode_replaces_an_initial_placement_that_is_no_longer_possible():
     given = problem(lesson(1), lesson(2), initial={1: Spot(0, 0, LAB), 2: Spot(0, 1, HALL)})
 
-    solution = solve(given, SolveSettings(mode=Mode.IMPROVE))
+    solution = solve(given, settings(mode=Mode.IMPROVE, max_steps=0))
 
     # Drugi polazni smeštaj se preklapa sa prvim, pa čas dobija novo mesto.
     assert solution.placements[1] == Spot(0, 0, LAB)
@@ -178,7 +184,7 @@ def test_improve_mode_replaces_an_initial_placement_that_is_no_longer_possible()
 def test_scratch_mode_ignores_the_initial_placements():
     given = problem(lesson(1), initial={1: Spot(1, 2, HALL)}, days=(0, 1, 2, 3, 4))
 
-    placed = {solve(given, SolveSettings(seed=seed)).placements[1] for seed in range(20)}
+    placed = {solve(given, settings(seed=seed)).placements[1] for seed in range(20)}
 
     assert len(placed) > 1
 
@@ -186,7 +192,7 @@ def test_scratch_mode_ignores_the_initial_placements():
 def test_generator_stops_when_asked_and_reports_the_rest():
     calls = iter([False] * 4 + [True] * 100)
 
-    solution = solve(week(), SolveSettings(), lambda: next(calls))
+    solution = solve(week(), settings(), lambda: next(calls))
 
     assert len(solution.placements) == 4
     assert len(solution.unplaced) == 8
@@ -210,7 +216,7 @@ def full_room(classes: int) -> Problem:
 def test_classes_left_without_a_free_spot_are_fitted_by_repair(seed):
     given = full_room(4)
 
-    solution = solve(given, SolveSettings(seed=seed, max_steps=2000))
+    solution = solve(given, settings(seed=seed, max_steps=2000))
 
     assert (solution.status, solution.unplaced) == (Status.COMPLETE, [])
     assert sorted((spot.day, spot.start_slot) for spot in solution.placements.values()) == [(0, 0), (0, 2), (1, 0), (1, 2)]
@@ -220,7 +226,7 @@ def test_classes_left_without_a_free_spot_are_fitted_by_repair(seed):
 def test_starting_schedule_alone_does_not_always_fit_them():
     # Bez popravke bi čas koji slučajno počne u slotu 1 ostavio dan u koji ne staje više nijedan.
     def conflicts_after_construction(seed: int) -> int:
-        solution = solve(full_room(4), SolveSettings(seed=seed, max_steps=0))
+        solution = solve(full_room(4), settings(seed=seed, max_steps=0))
         return len(solution.unplaced)
 
     assert any(conflicts_after_construction(seed) for seed in range(20))
@@ -230,7 +236,7 @@ def test_starting_schedule_alone_does_not_always_fit_them():
 def test_result_never_has_a_hard_violation_when_not_everything_fits(seed):
     given = full_room(5)
 
-    solution = solve(given, SolveSettings(seed=seed, max_steps=2000))
+    solution = solve(given, settings(seed=seed, max_steps=2000))
 
     assert solution.status is Status.PARTIAL
     assert len(solution.unplaced) == 1
@@ -242,14 +248,14 @@ def test_result_never_has_a_hard_violation_when_not_everything_fits(seed):
 def test_same_seed_and_step_limit_give_the_same_solution():
     given = full_room(5)
 
-    assert solve(given, SolveSettings(seed=3, max_steps=300)) == solve(given, SolveSettings(seed=3, max_steps=300))
+    assert solve(given, settings(seed=3, max_steps=300)) == solve(given, settings(seed=3, max_steps=300))
 
 
 def test_repair_moves_the_class_that_is_in_conflict_with_a_locked_one():
     given = problem(lesson(1), lesson(2), rooms=(RoomSpec(id=LAB),), days=(0,), locked={1: Spot(0, 0, LAB)})
 
     for seed in range(10):
-        solution = solve(given, SolveSettings(seed=seed, max_steps=100))
+        solution = solve(given, settings(seed=seed, max_steps=100))
         assert solution.placements == {1: Spot(0, 0, LAB), 2: Spot(0, 2, LAB)}
 
 

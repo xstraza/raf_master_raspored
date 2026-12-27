@@ -1,13 +1,14 @@
 """Sopstveni generator, lokalnom pretragom (odeljak 8 specifikacije).
 
-Radi proveru pre pretrage, početni raspored i popravku konflikata. Poboljšanje mekih
-ograničenja dolazi posle.
+Koraci: provera pre pretrage, početni raspored, popravka konflikata i poboljšanje mekih
+ograničenja simuliranim kaljenjem. Jedno pokretanje je jedna pretraga u jednom procesu.
 """
 
 import random
 
 from app.generator.contract import ShouldStop, Solution, SolveSettings, Status, Unplaced, never_stop
 from app.generator.domain import LOCKED_BREAKS_RULE, LOCKED_OVERLAP, Domains, why_taken
+from app.generator.local.anneal import Annealer
 from app.generator.local.budget import Budget
 from app.generator.local.construct import construct
 from app.generator.local.repair import repair, settle
@@ -15,8 +16,10 @@ from app.generator.local.state import State
 from app.scheduling.problem import Problem
 
 STOPPED = "Generisanje je prekinuto pre nego što je čas došao na red."
-# Deo vremena i koraka koji sme da potroši popravka konflikata.
-REPAIR_SHARE = 0.9
+# Deo vremena i koraka koji sme da potroši popravka konflikata, i deo posle kog se
+# časovi koji su ostali u konfliktu skidaju. Ostatak je za poboljšanje.
+REPAIR_SHARE = 0.45
+SETTLE_SHARE = 0.5
 
 
 def precheck(problem: Problem, domains: Domains, state: State) -> list[Unplaced]:
@@ -48,10 +51,15 @@ def solve(problem: Problem, settings: SolveSettings, should_stop: ShouldStop = n
     repair(state, domains, rng, budget, share=REPAIR_SHARE)
 
     # Ishod nikad nema tvrd prekršaj: časovi koji su ostali u konfliktu izlaze iz rasporeda.
-    out = settle(state, domains, rng, budget)
+    out = settle(state, domains, rng, budget, share=SETTLE_SHARE)
     unplaced = [Unplaced(cls.id, why_taken(state.occupancy, cls, domains.spots(cls))) for cls in out]
+
+    # Poboljšanje mekih ograničenja nad ispravnim rasporedom. Ishod je najbolji viđen raspored.
+    annealer = Annealer(problem, domains, state.placements, rng)
+    annealer.run(budget)
+    placements = annealer.best
     unplaced += [Unplaced(cls.id, STOPPED) for cls in skipped]
     unplaced.sort(key=lambda unplaced: unplaced.class_id)
     return Solution(
-        placements=dict(state.placements), unplaced=unplaced, status=Status.PARTIAL if unplaced else Status.COMPLETE
+        placements=placements, unplaced=unplaced, status=Status.PARTIAL if unplaced else Status.COMPLETE
     )
