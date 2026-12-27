@@ -78,6 +78,11 @@ Oznaka „prvi korak” stoji uz ono što ulazi u prvu isporuku.
 - Fajl sa greškama se ne uvozi i postojeći podaci ostaju netaknuti. Greške su: nepoznat tip nastave ili zvanje, različiti podaci za istog nastavnika ili predmet, raspodela bez termina, čas koji ne bi trajao 1 do 4 slota.
 - Identifikatori iz izvornog sistema čuvaju se kao `external_id`, jer više različitih predmeta ima isti naziv.
 - Uvoz se sastoji od čitača formata i zajedničkog dela za proveru i upis. Novi format znači novi čitač.
+- Uvoz postojećeg rasporeda izvodi ono čega u podacima nema, a generatoru treba:
+  - kapacitet učionice, u grupama: najveći broj grupa koje je učionica imala na jednom času, najmanje 1 (odeljak 4.4);
+  - potreban tip učionice za čas: tip učionice u kojoj je čas u postojećem rasporedu;
+  - tip za učionice bez oznake tipa: Kolarac je amfiteatar, a Muzički studio i Nordeus imaju svaki svoj tip, pa njihovi časovi ostaju u njima.
+- Semestar bez postojećeg rasporeda dobija potreban tip po tipu nastave: predavanja amfiteatar, vežbe računarsku učionicu. Sve izvedeno administrator može da izmeni.
 - Kasnije: uvoz kroz interfejs, i opšti CSV uvoz u kom korisnik bira koja kolona odgovara kom podatku.
 
 ### 4.2 Matični podaci
@@ -92,25 +97,45 @@ Oznaka „prvi korak” stoji uz ono što ulazi u prvu isporuku.
 
 ### 4.4 Ograničenja
 
-- Sistem ima katalog tipova ograničenja. Svaki tip je definisan u kodu i ima svoju funkciju kazne.
-- Korisnik unosi, menja i briše primerke ograničenja: bira tip, popunjava parametre, zadaje težinu i označava da li je ograničenje tvrdo ili meko.
+- Pet osnovnih pravila je uvek tvrdo. Nisu u katalogu: korisnik ih ne unosi, ne isključuje i ne ublažava.
+- Sve ostalo je u katalogu tipova ograničenja. Svaki tip je definisan u kodu i ima svoju funkciju kazne.
+- Korisnik unosi, menja i briše primerke ograničenja iz kataloga: bira tip, popunjava parametre, zadaje težinu i, gde tip to dozvoljava, označava da li je ograničenje tvrdo ili meko.
 - Ograničenja važe za jedan semestar.
 - Nov tip ograničenja dodaje se u kodu, bez izmene šeme baze.
 
-Početni katalog:
+Osnovna pravila:
 
-| Tip | Podrazumevano |
+| Pravilo | Napomena |
 |---|---|
-| Nastavnik ne drži dva časa u istom slotu | tvrdo |
-| Grupa studenata nema dva časa u istom slotu | tvrdo |
-| U učionici je najviše jedan čas u slotu | tvrdo |
-| Kapacitet učionice nije manji od broja studenata | tvrdo |
-| Učionica je traženog tipa i ima traženu opremu | tvrdo |
-| Nastavnik nije dostupan u zadatim slotovima | tvrdo ili meko |
-| Što manje pauza između časova za grupu ili nastavnika | meko |
-| Željeni termini nastavnika | meko |
-| Ravnomerno opterećenje po danima | meko |
-| Predavanje iz predmeta pre vežbi u toku nedelje | meko |
+| Nastavnik ne drži dva časa u istom slotu | |
+| Grupa studenata nema dva časa u istom slotu | Važi i za grupe ponovaca. |
+| U učionici je najviše jedan čas u slotu | Ne važi za učionicu tipa „online”. |
+| Kapacitet učionice nije manji od zbira veličina grupa časa | Proverava se kad su poznati i kapacitet i veličine. Ne važi za učionicu tipa „online”. |
+| Učionica je traženog tipa i ima traženu opremu | Čas traži najviše jedan tip. |
+
+- Dok fakultet ne dostavi broj studenata, kapacitet se meri u grupama: svaka grupa ima veličinu 1, a kapacitet učionice je izveden iz postojećeg rasporeda (odeljak 4.1). Stvarni brojevi kasnije ulaze u ista polja.
+- Čas u učionici tipa „online” zauzima nastavnika i grupe, ali ne i učionicu, pa ih u istom slotu može biti više.
+
+Katalog:
+
+| Tip | Tvrdo ili meko | Kazna | Računa se po |
+|---|---|---|---|
+| Vremenski prozor nastavnika, „ne može” | tvrdo | | |
+| Vremenski prozor nastavnika, „radije ne” i van „želi” | meko | prioritet, 1 do 5 | slotu časa |
+| Vremenski prozor učionice, „ne može” | tvrdo | | |
+| Vremenski prozor grupe, „ne može” | tvrdo | | |
+| Vremenski prozor grupe, „radije ne” | meko | prioritet, 1 do 5 | slotu časa |
+| Pauze nastavnika | meko | 4 | slobodnom slotu između dva časa u danu |
+| Pauze grupe | meko | 3 | slobodnom slotu između dva časa u danu |
+| Nastavni dan | meko | 6 | danu u kom nastavnik ili grupa ima bar jedan čas |
+| Dnevna granica: 8 slotova za grupu, 6 za nastavnika | meko | 2 | slotu preko granice |
+| Vežbe pre predavanja iz istog predmeta u nedelji | meko | 1 | paru grupe i predmeta |
+
+- Pravila o pauzama, nastavnim danima, dnevnoj granici i redosledu predavanja i vežbi imaju po jedan primerak u semestru i važe za sve nastavnike i grupe.
+- Kazne u tabeli su početne težine. Menjaju se na stranici podešavanja semestra i doteruju prema rasporedima koje generator napravi.
+- Kazne su linearne: pauza od tri slota košta tri puta više od pauze od jednog.
+- Ravnomerno opterećenje po danima nije u katalogu. Postojeći raspored ide u suprotnom smeru, i fakultet to želi: nastava je zbijena u manje dana, pa većina grupa ima slobodan dan.
+- Vreme za prelazak između zgrada se ne ograničava. U postojećem rasporedu je prelazak između dva uzastopna časa uobičajen, a svaki slot ima pauzu od 15 minuta.
 
 Dostupnost nastavnika:
 
@@ -128,16 +153,29 @@ Dostupnost nastavnika:
 - Ocena: svaki slot časa se ocenjuje prema ćeliji nastavnika u koju pada. Slot u ćeliji „ne može” je prekršeno tvrdo ograničenje. Slot u ćeliji „radije ne” nosi kaznu jednaku prioritetu. Kad nastavnik ima ćelije „želi”, slot u slobodnoj ćeliji nosi kaznu jednaku prioritetu za „želi”. Kazne se sabiraju u ocenu verzije, manja ocena je bolja, a tvrdi prekršaji se broje posebno. Gleda se nastavnik koji čas drži.
 - U prikazu rasporeda po nastavniku mreža je osenčena prema dostupnosti, a čas u ćeliji „ne može” je označen kao greška. Dok se čas drži, senči se mreža njegovog nastavnika. Pomeranje u ćeliju „ne može” se ne odbija, nego se prikazuje upozorenje.
 - Uz mrežu se čuva beleška, u koju administrator prenosi izvorni odgovor nastavnika, i oznaka „bez ograničenja”, koja razlikuje nastavnika bez želja od nastavnika koji još nije unet.
-- Mreža se čuva kao tip ograničenja „vremenski prozor” (`time_window`): najviše tri primerka po nastavniku, po jedan za „ne može”, „radije ne” i „želi”, svaki sa spiskom ćelija. Tip je predviđen i za učionice i grupe studenata.
+- Mreža se čuva kao tip ograničenja „vremenski prozor” (`time_window`): najviše tri primerka po nastavniku, po jedan za „ne može”, „radije ne” i „želi”, svaki sa spiskom ćelija. Isti tip važi i za učionice i grupe studenata.
 - Dostupnost važi za jedan semestar, ali može da se preuzme iz drugog semestra sa istom mrežom termina. Preuzimanje za ceo semestar ne dira nastavnike koji su već uneti, a preuzimanje za jednog nastavnika zamenjuje njegov unos. Preuzet unos je „preuzet, nije potvrđen” dok ga administrator ne potvrdi ili ne izmeni.
 - Dostupnost se koristi samo za tipsku nedelju. Raspored po datumima je ne gleda.
+
+Vremenski prozori učionica i grupa:
+
+- Učionica ima mrežu sa stanjima „slobodno” i „ne može”, na primer za salu koju fakultet ima samo određenim danima. „Ne može” je uvek tvrdo.
+- Grupa studenata ima mrežu sa stanjima „slobodno”, „ne može” i „radije ne”, na primer za grupu koja nastavu može da prati samo uveče.
+- Ništa se ne izvodi iz postojećeg rasporeda: termin u kom učionica nije korišćena ne znači da nije dostupna.
 
 ### 4.5 Generisanje rasporeda
 
 - Korisnik pokreće generisanje za semestar. Generisanje radi u pozadini, a korisnik vidi stanje: na čekanju, u toku, završeno, neuspelo.
-- Generisanje ima vremensko ograničenje i može da se prekine.
-- Ishod je uvek nova verzija rasporeda. Postojeće verzije se ne menjaju.
-- Zaključani smeštaji ostaju na svom mestu, a generator raspoređuje ostale časove oko njih.
+- Pokretanje može da ima polaznu verziju i ima jedan od dva režima:
+  - „ispočetka”: zaključani smeštaji polazne verzije ostaju na svom mestu, a svi ostali časovi se raspoređuju iznova. Bez polazne verzije se raspoređuju svi časovi;
+  - „doradi”: generator kreće od smeštaja polazne verzije. Zaključani ostaju na svom mestu, a ostali se pomeraju samo kad to popravlja raspored.
+- Ishod je uvek nova verzija rasporeda. Postojeće verzije se ne menjaju. Zaključavanja se prenose u novu verziju.
+- Pre pretrage se proverava da li svaki čas ima bar jedno moguće mesto. Čas bez mesta ili dva zaključana smeštaja u konfliktu odmah prekidaju pokretanje, sa porukom koja navodi čas i razlog.
+- Ishod nikad nema prekršeno tvrdo ograničenje. Časovi koji nisu mogli da stanu ostaju neraspoređeni, a uz svaki stoji šta ga je sprečilo. Verzija se i tada čuva kao nacrt, a administrator neraspoređene časove smešta ručno ili menja ograničenja i pokreće ponovo.
+- Vremensko ograničenje je podrazumevano 60 sekundi, a po pokretanju se zadaje do 10 minuta. Kad istekne, ishod je najbolji ispravan raspored koji je generator našao.
+- Pokretanje može da se prekine. Prekinuto pokretanje ne pravi verziju.
+- Svako pokretanje ima seme slučajnosti, koje se čuva uz podešavanja. Isti ulaz i isto seme daju isti raspored kad je pokretanje ograničeno brojem koraka, a ne vremenom.
+- Dok pokretanje traje, korisnik vidi stanje i proteklo vreme prema ograničenju.
 
 ### 4.6 Verzije rasporeda i ručna dorada
 
@@ -157,7 +195,7 @@ Dostupnost nastavnika:
 - Posle svakog pomeranja sistem odmah prikazuje prekršena tvrda ograničenja kao greške na času i u spisku za celu verziju, a meka kao promenu ukupne ocene.
 - Dok korisnik drži čas, mreža pokazuje koji termini su slobodni, a koji bi napravili konflikt.
 - Korisnik može da zaključa smeštaj.
-- Verzija sa prekršenim tvrdim ograničenjem ne može da se označi kao konačna.
+- Verzija sa prekršenim tvrdim ograničenjem ili neraspoređenim časom ne može da se označi kao konačna.
 - Sve ovo važi za tipsku nedelju, dok semestar nije pokrenut. Posle pokretanja se konačna verzija ne menja, a pomeranja idu kroz izmene termina i trajna pomeranja (odeljak 4.8).
 
 ### 4.7 Izvoz
@@ -270,6 +308,17 @@ flowchart LR
 | Izvoz | Pravi PDF i Excel iz verzije rasporeda. |
 
 Evaluator je odvojen od generatora. Tako ista mera ocenjuje ručne izmene i ishod bilo kog generatora, i evaluator može da se napravi i testira pre nego što generator postoji.
+
+Svako pravilo je napisano jednom, kao čista funkcija nad delom rasporeda od kog zavisi. Evaluator je sabira preko svih delova, a generator čuva vrednosti po delu i ponovo računa samo delove koje pomeranje dotiče.
+
+| Pravilo | Deo rasporeda |
+|---|---|
+| Pauze, nastavni dan, dnevna granica | jedan nastavnik ili jedna grupa u jednom danu |
+| Vremenski prozor | jedan smeštaj |
+| Vežbe pre predavanja | jedan par grupe i predmeta |
+| Osnovna pravila | tabele zauzeća nastavnika, grupa i učionica |
+
+Jezgro evaluatora radi nad običnim podacima, istim koje prima generator, a tanak sloj ih čita iz baze. Test nad slučajnim rasporedima proverava da se zbir koji generator vodi slaže sa ocenom evaluatora, i svaki ishod generisanja se pre upisa ocenjuje evaluatorom. Nov tip ograničenja mora da se izrazi nad jednim od ovih delova.
 
 ### Tehnologije
 
@@ -502,50 +551,72 @@ Napomene uz model:
 
 ## 8. Ugovor generatora
 
-Algoritam nije deo ove verzije specifikacije. Generator je crna kutija iza jednog interfejsa, i ugovor će se menjati.
+Generator je crna kutija iza jednog interfejsa, pa se različiti generatori mogu zameniti i porediti. Ugovor će se menjati.
 
 ```python
-def solve(problem: Problem, settings: SolveSettings) -> Solution: ...
+def solve(problem: Problem, settings: SolveSettings, should_stop: Callable[[], bool]) -> Solution: ...
 ```
 
-Generator prima i vraća obične podatke. Nema pristup bazi ni veb sloju.
+Generator prima i vraća obične podatke. Nema pristup bazi ni veb sloju. Radnik mu prosleđuje `should_stop`, koji generator povremeno poziva i staje kad vrati tačno.
 
 **Ulaz (`Problem`):**
 
 - mreža termina: dani, broj slotova dnevno
 - učionice: kapacitet, tip, oprema
-- časovi: nastavnik, grupe sa brojem studenata, trajanje u slotovima, zahtevi za učionicu
+- časovi: nastavnik, grupe sa veličinom, trajanje u slotovima, zahtevi za učionicu
 - primerci ograničenja: tip, parametri, težina, tvrdo ili meko
 - zaključani smeštaji, koje generator ne sme da menja
+- polazni smeštaji ostalih časova, u režimu „doradi”
 
-**Podešavanja (`SolveSettings`):** vremensko ograničenje i parametri koje konkretan generator razume.
+**Podešavanja (`SolveSettings`):** vremensko ograničenje, seme slučajnosti, režim i parametri koje konkretan generator razume.
 
 **Izlaz (`Solution`):**
 
 - smeštaj za svaki raspoređen čas: dan, početni slot, učionica
-- spisak časova koje nije uspeo da rasporedi
+- spisak časova koje nije uspeo da rasporedi, sa razlogom za svaki
 - stanje: potpun, delimičan ili nerešiv
 
-Ocenu rasporeda ne računa generator nego evaluator, da bi se različiti generatori poredili istom merom.
+Izlaz nema prekršenih tvrdih ograničenja. Ocenu rasporeda ne računa generator nego evaluator, da bi se različiti generatori poredili istom merom.
 
-Redosled izvođenja:
+### Redosled izvođenja
 
 1. Lažni generator koji svaki čas stavlja u prvi slobodan termin i ne gleda meka ograničenja. Služi da se ostatak sistema napravi i testira.
-2. Generator nad postojećom bibliotekom.
-3. Ako vreme dozvoli, sopstveni generator, na primer genetski algoritam, i poređenje sa prethodnim.
+2. Sopstveni generator, lokalnom pretragom.
+3. Generator nad postojećom bibliotekom, radi poređenja sa sopstvenim.
+
+### Sopstveni generator
+
+1. Provera: svaki čas dobija spisak mogućih mesta (dan, početni slot, učionica) koja prolaze kapacitet, tip učionice, opremu, tvrde vremenske prozore i zaključane smeštaje. Čas sa praznim spiskom znači stanje „nerešiv”.
+2. Početni raspored: časovi se smeštaju redom, prvo oni sa najmanje mogućih mesta. U režimu „doradi” početni raspored je polazna verzija.
+3. Popravka: dok ima konflikata, bira se čas u konfliktu i premešta na mesto sa najmanje konflikata.
+4. Poboljšanje: simulirano kaljenje nad ispravnim rasporedom. Potez je premeštanje jednog časa ili zamena mesta dva časa. Potez koji bi prekršio tvrdo ograničenje se odbija, a potez koji pogoršava ocenu se prihvata sa verovatnoćom koja opada tokom pretrage.
+5. Kraj: ako konflikti ostanu do isteka vremena, uklanja se najmanji broj časova potreban da ostatak bude ispravan, i oni se vraćaju kao neraspoređeni.
+
+Jedno pokretanje je jedna pretraga u jednom procesu. Tabele zauzeća nastavnika, grupa i učionica po slotu čuvaju broj časova, pa se promena ocene računa samo nad delovima koje potez dotiče (odeljak 6).
+
+### Merilo uspeha
+
+Generator se poredi sa postojećim, ručno napravljenim rasporedom, koji se ocenjuje istim evaluatorom i istim težinama.
+
+1. Ispravan: nad stvarnim podacima, ispočetka, raspoređuje sve časove bez prekršenog tvrdog ograničenja u podrazumevanom vremenu.
+2. Dobar kao ručni: ocena nije gora od ocene postojećeg rasporeda.
+3. Stabilan: u oko deset pokretanja sa različitim semenom svako je ispravno, a razlike u oceni su male.
+
+Poređenje se prikazuje po pravilu, a ne samo zbirno: slotovi pauza, nastavni dani, slotovi preko dnevne granice i slotovi u vremenskim prozorima. Vremenski prozori se porede tek kad dostupnost bude uneta, jer u vreme pravljenja postojećeg rasporeda nije postojala. Uz stvarne podatke testovi koriste male primere sa poznatim najboljim rešenjem i primere koji nemaju rešenje.
 
 ## 9. Otvorena pitanja
 
 | Pitanje | Trenutno stanje |
 |---|---|
 | Ko određuje koje grupe slušaju koji čas | Pretpostavka: to je ulazni podatak. Čeka potpune podatke. |
-| Odakle stižu učionice, grupe i broj studenata | Nema ih u privremenom fajlu. Traže se od fakulteta. |
+| Odakle stižu učionice, grupe i broj studenata | Nema ih u privremenom fajlu. Traže se od fakulteta. Do tada se kapacitet meri u grupama (odeljak 4.4). |
 | Ponašanje pri ponovnom uvozu | Za sada se baza briše, a dok je neki semestar pokrenut uvoz se odbija. Zabrana važi dok ne postoji uvoz koji dopunjuje postojeće podatke. On je potreban najkasnije kad se naredna školska godina uvozi pored pokrenutog semestra. |
 | Zamena dana | Subota po rasporedu drugog dana se ne vodi. Traži odluku da li je subota radni dan semestra i kako je prikazi pokazuju. |
 | Zahtevi nastavnika | Nastavnik bi sam našao termin i učionicu i poslao zahtev administratoru. Dolazi posle prijave i uloga, ako bude potrebno. |
 | Neslaganje broja termina u privremenom fajlu | Za 23 predmeta zbir dodeljenih termina se razlikuje od broja na predmetu. Uvoz prijavljuje upozorenje. |
 | Da li je fond časova po terminu ili ukupan | Pretpostavka: po terminu. |
-| Koja biblioteka za prvi pravi generator | Nije izabrana. |
+| Koja biblioteka za generator radi poređenja | Nije izabrana. Sopstveni generator je prvi (odeljak 8). |
+| Težine mekih ograničenja | Početne vrednosti su u odeljku 4.4. Doteruju se prema prvim generisanim rasporedima. |
 | Opšti CSV uvoz sa mapiranjem kolona | Ideja za kasnije. |
 
 ## 10. Organizacija rada
