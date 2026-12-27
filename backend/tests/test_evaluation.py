@@ -1,10 +1,10 @@
-"""Ocena verzije rasporeda prema vremenskim prozorima nastavnika. Raspored je iz primera u test_schedule_import."""
+"""Ocena verzije rasporeda: vremenski prozori nastavnika i osnovna pravila. Raspored je iz primera u test_schedule_import."""
 
 import pytest
 from sqlalchemy import select
 
 from app.constraints.catalog import penalty_per_slot
-from app.models import ClassSession, Placement, ScheduleVersion, Semester, Teacher
+from app.models import ClassSession, Placement, Room, ScheduleVersion, Semester, Teacher
 from tests.test_schedule_weeks import winter  # noqa: F401
 
 # Petrović drži predavanja ponedeljkom u slotovima 0, 1 i 2.
@@ -149,6 +149,53 @@ def test_moving_the_class_out_of_the_window_clears_the_violation(client, session
 
     assert moved.status_code == 200
     assert evaluation(client, version)["hard_violations"] == 0
+
+
+def test_imported_schedule_breaks_no_basic_rule(client, version):
+    assert evaluation(client, version)["hard_violations"] == 0
+
+
+def test_two_classes_moved_into_one_room_and_slot_break_the_basic_rules(client, session, version):
+    # Vežbe utorkom od slota 0 i od slota 2 su u istoj učionici i drži ih isti nastavnik.
+    first, second = session.scalars(
+        select(Placement).where(Placement.schedule_version_id == version.id, Placement.day == 1).order_by(Placement.start_slot)
+    ).all()
+    second.start_slot = first.start_slot + 1
+    session.flush()
+
+    result = evaluation(client, version)
+
+    kinds = [(v["class_session_id"], v["kind"], v["slots"], v["is_hard"]) for v in result["violations"]]
+    assert kinds == [
+        (first.class_session_id, "teacher_overlap", 1, True),
+        (first.class_session_id, "room_overlap", 1, True),
+        (second.class_session_id, "teacher_overlap", 1, True),
+        (second.class_session_id, "room_overlap", 1, True),
+    ]
+    assert (result["score"], result["hard_violations"]) == (0, 4)
+    violation = result["violations"][0]
+    assert (violation["constraint_id"], violation["placement_id"]) == (None, first.id)
+    assert violation["reason"] == "Nastavnik ima drugi čas u istom terminu."
+
+
+def test_class_moved_to_a_room_of_another_type_breaks_the_room_type_rule(client, session, version):
+    lecture = session.scalars(select(Placement).where(Placement.schedule_version_id == version.id, Placement.day == 0)).one()
+    lab = session.scalars(select(Room).where(Room.name == "Raf 12")).one()
+    lecture.room_id = lab.id
+    session.flush()
+
+    kinds = [(v["kind"], v["slots"]) for v in evaluation(client, version)["violations"]]
+
+    assert kinds == [("room_type", 3)]
+
+
+def test_violation_of_a_time_window_carries_its_constraint_and_reason(client, session, winter, version):
+    enter(client, winter, teacher(session, "Petrović"), unavailable=MONDAY)
+
+    violation = evaluation(client, version)["violations"][0]
+
+    assert violation["constraint_id"] is not None
+    assert violation["reason"] == "Nastavnik u ovom terminu ne može."
 
 
 def test_penalty_grows_with_priority():

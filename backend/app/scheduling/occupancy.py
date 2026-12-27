@@ -1,0 +1,64 @@
+"""Tabele zauzeća: koliko časova nastavnik, grupa i učionica imaju u svakom slotu nedelje.
+
+Čuva se broj, a ne samo da li je zauzeto, pa raspored sme da ima preklapanja dok se
+popravlja. Čas se dodaje i skida u vremenu srazmernom svom trajanju.
+"""
+
+from app.scheduling.problem import ClassSpec, Problem, Spot
+
+DAYS_IN_WEEK = 7
+
+
+class Occupancy:
+    def __init__(self, problem: Problem):
+        self.problem = problem
+        self._cells = DAYS_IN_WEEK * problem.slots_per_day
+        self.teachers: dict[int, list[int]] = {}
+        self.groups: dict[int, list[int]] = {}
+        self.rooms: dict[int, list[int]] = {}
+
+    def cells(self, cls: ClassSpec, spot: Spot) -> range:
+        """Ćelije nedelje koje čas zauzima. Deo časa van mreže termina se ne računa."""
+        slots_per_day = self.problem.slots_per_day
+        if not 0 <= spot.day < DAYS_IN_WEEK:
+            return range(0)
+        first = max(spot.start_slot, 0)
+        last = min(spot.start_slot + cls.duration, slots_per_day)
+        return range(spot.day * slots_per_day + first, spot.day * slots_per_day + max(first, last))
+
+    def _row(self, table: dict[int, list[int]], key: int) -> list[int]:
+        row = table.get(key)
+        if row is None:
+            row = table[key] = [0] * self._cells
+        return row
+
+    def _rows(self, cls: ClassSpec, spot: Spot) -> list[list[int]]:
+        rows = [self._row(self.teachers, cls.teacher_id)]
+        rows.extend(self._row(self.groups, group_id) for group_id in cls.group_ids)
+        if not self.problem.room_by_id[spot.room_id].is_online:
+            rows.append(self._row(self.rooms, spot.room_id))
+        return rows
+
+    def add(self, cls: ClassSpec, spot: Spot) -> None:
+        self._change(cls, spot, 1)
+
+    def remove(self, cls: ClassSpec, spot: Spot) -> None:
+        self._change(cls, spot, -1)
+
+    def _change(self, cls: ClassSpec, spot: Spot, by: int) -> None:
+        cells = self.cells(cls, spot)
+        for row in self._rows(cls, spot):
+            for cell in cells:
+                row[cell] += by
+
+    def overlaps(self, cls: ClassSpec, spot: Spot) -> tuple[int, int, int]:
+        """U koliko svojih slotova čas, koji je već u tabelama, deli nastavnika, neku grupu i učionicu."""
+        cells = self.cells(cls, spot)
+        teacher_row = self._row(self.teachers, cls.teacher_id)
+        group_rows = [self._row(self.groups, group_id) for group_id in cls.group_ids]
+        room = self.problem.room_by_id[spot.room_id]
+        room_row = None if room.is_online else self._row(self.rooms, spot.room_id)
+        teacher = sum(1 for cell in cells if teacher_row[cell] > 1)
+        group = sum(1 for cell in cells if any(row[cell] > 1 for row in group_rows))
+        in_room = 0 if room_row is None else sum(1 for cell in cells if room_row[cell] > 1)
+        return teacher, group, in_room

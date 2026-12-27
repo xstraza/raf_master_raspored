@@ -6,6 +6,7 @@ import {
   invert,
   landing,
   marksOf,
+  windowScore,
   paintDay,
   paintRect,
   paintSlot,
@@ -144,5 +145,42 @@ describe("čas u mreži nastavnika", () => {
 
   test("nastavnik bez unosa nema prekršaje", () => {
     expect(landing(undefined, 0, 0, 3)).toEqual({ unavailable: 0, avoid: 0, prefer: 0 });
+  });
+});
+
+describe("windowScore", () => {
+  const violation = (kind: string, teacher_id: number, is_hard: boolean, penalty: number) => ({
+    constraint_id: is_hard && kind !== "unavailable" ? null : 1,
+    placement_id: 1,
+    class_session_id: 1,
+    teacher_id,
+    kind,
+    reason: "",
+    is_hard,
+    priority: is_hard ? null : penalty,
+    slots: 1,
+    penalty,
+  });
+  const evaluation = {
+    score: 5,
+    hard_violations: 3,
+    violations: [
+      violation("unavailable", 1, true, 0),
+      violation("avoid", 1, false, 3),
+      violation("prefer", 2, false, 2),
+      violation("teacher_overlap", 1, true, 0),
+      violation("room_type", 2, true, 0),
+    ],
+    teachers: [],
+  };
+
+  test("counts only time window violations, not the basic rules", () => {
+    expect(windowScore(evaluation)).toEqual({ score: 5, hard_violations: 1 });
+  });
+
+  test("can be limited to one teacher", () => {
+    expect(windowScore(evaluation, 1)).toEqual({ score: 3, hard_violations: 1 });
+    expect(windowScore(evaluation, 2)).toEqual({ score: 2, hard_violations: 0 });
+    expect(windowScore(evaluation, 3)).toEqual({ score: 0, hard_violations: 0 });
   });
 });

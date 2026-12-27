@@ -519,12 +519,16 @@ class AvailabilityOverviewOut(BaseModel):
 
 
 class ViolationOut(ApiModel):
-    constraint_id: int
-    placement_id: int
+    # Primerak iz kataloga. Osnovna pravila, na primer preklapanje, ga nemaju.
+    constraint_id: int | None
+    placement_id: int | None
     class_session_id: int
     teacher_id: int
-    # Vrsta prozora koja je prekršena: unavailable, avoid ili prefer.
+    # Šta je prekršeno: vrsta prozora (unavailable, avoid, prefer) ili osnovno pravilo
+    # (teacher_overlap, group_overlap, room_overlap, capacity, room_type, equipment, outside_grid).
     kind: str
+    # Razlog, za korisnika.
+    reason: str
     is_hard: bool
     # Prioritet mekog ograničenja. Tvrdo ga nema.
     priority: int | None
