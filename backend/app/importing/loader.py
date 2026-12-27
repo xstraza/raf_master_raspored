@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.db import Base
-from app.importing.data import CourseData, ImportData, ImportFileError, SessionData
+from app.importing.data import COMPUTER_ROOM, LECTURE_HALL, CourseData, ImportData, ImportFileError, SessionData
 from app.models import (
     Allocation,
     ChangeLog,
@@ -35,6 +35,12 @@ SLOTS_PER_DAY = 12
 DEFAULT_SCHEDULE_NAME = "Uvezeni raspored"
 
 CLASS_TYPE_NAMES = {ClassType.LECTURE: "predavanja", ClassType.EXERCISE: "vežbi"}
+
+# Dok fakultet ne dostavi broj studenata, kapacitet se meri u grupama: svaka grupa ima veličinu 1.
+GROUP_SIZE = 1
+MIN_ROOM_CAPACITY = 1
+# Tip učionice koji traži čas bez termina u postojećem rasporedu.
+DEFAULT_ROOM_TYPES = {ClassType.LECTURE: LECTURE_HALL, ClassType.EXERCISE: COMPUTER_ROOM}
 
 
 @dataclass
@@ -125,7 +131,7 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
     def term_for(course: CourseData) -> Term:
         return data.term or term_of(course.study_semester)
 
-    rooms = {r.name: Room(name=r.name, room_type=r.room_type) for r in data.rooms}
+    rooms = {r.name: Room(name=r.name, room_type=r.room_type, capacity=MIN_ROOM_CAPACITY) for r in data.rooms}
     session.add_all(rooms.values())
     report.rooms = len(rooms)
 
@@ -136,6 +142,7 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
             name=g.name,
             study_program=programs[g.study_program_code] if g.study_program_code else None,
             study_year=g.study_year,
+            size=GROUP_SIZE,
         )
         for g in data.groups
     }
@@ -144,7 +151,7 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
 
     # Ponovci se vode kao grupa studenata koja sluša sve časove tog predmeta.
     repeater_groups = {
-        c.external_id: StudentGroup(semester=semesters[term_for(c)], name=f"{c.name} - ponovci")
+        c.external_id: StudentGroup(semester=semesters[term_for(c)], name=f"{c.name} - ponovci", size=GROUP_SIZE)
         for c in data.courses
         if c.for_repeaters
     }
@@ -163,6 +170,7 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
                     teacher=teacher,
                     ordinal=ordinal,
                     duration_slots=duration_slots(course, a.class_type),
+                    required_room_type=DEFAULT_ROOM_TYPES.get(a.class_type),
                     student_groups=list(repeaters),
                 )
                 for ordinal in range(1, a.session_count + 1)
@@ -170,17 +178,19 @@ def load(session: Session, data: ImportData, academic_year: str) -> ImportReport
         else:
             class_sessions = []
             for ordinal, s in enumerate(a.sessions, start=1):
+                room = rooms[s.room_name]
+                # Čas traži tip učionice u kojoj je sada, a učionica prima bar onoliko grupa koliko je već imala.
                 class_session = ClassSession(
                     teacher=teacher,
                     ordinal=ordinal,
                     duration_slots=s.duration_slots,
+                    required_room_type=room.room_type or DEFAULT_ROOM_TYPES.get(a.class_type),
                     student_groups=repeaters + [groups[name] for name in dict.fromkeys(s.group_names)],
                 )
+                room.capacity = max(room.capacity, sum(group.size for group in class_session.student_groups))
                 class_sessions.append(class_session)
                 placements.append(
-                    Placement(
-                        class_session=class_session, room=rooms[s.room_name], day=s.day, start_slot=s.start_slot
-                    )
+                    Placement(class_session=class_session, room=room, day=s.day, start_slot=s.start_slot)
                 )
         session.add(
             Allocation(

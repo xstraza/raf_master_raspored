@@ -47,7 +47,12 @@ def test_csv_values_are_parsed():
     assert split_groups("101, LA - ponovci (RI, SI)") == ["101", "LA - ponovci (RI, SI)"]
     assert parse_time("ČET 13:15–16") == (3, 4, 3)
     assert parse_room("Raf 3 (u)") == ("Raf 3", "računarska učionica")
-    assert parse_room("Kolarac 1") == ("Kolarac 1", None)
+
+
+def test_room_without_a_type_mark_gets_a_type_from_its_name():
+    assert parse_room("Kolarac 1") == ("Kolarac 1", "amfiteatar")
+    assert parse_room("Muzicki studio") == ("Muzicki studio", "Muzicki studio")
+    assert parse_room(" Nordeus ") == ("Nordeus", "Nordeus")
 
 
 @pytest.mark.parametrize(
@@ -160,6 +165,50 @@ def test_import_writes_rooms_groups_and_final_schedule(session: Session, content
     placement = session.scalars(select(Placement).join(Room).where(Room.name == "Raf 12")).one()
     assert (placement.day, placement.start_slot, placement.class_session.duration_slots) == (3, 4, 3)
     assert sorted(g.name for g in placement.class_session.student_groups) == ["131", "1d1"]
+
+
+def test_room_capacity_is_the_most_groups_it_holds_in_one_session(session: Session, content):
+    load(session, parse_schedule(content), YEAR)
+
+    capacity = {room.name: room.capacity for room in session.scalars(select(Room))}
+    # Raf 3 ima časove sa jednom i sa dve grupe, a Kolarac 1 samo sa jednom.
+    assert capacity == {"Raf 6": 2, "Raf 3": 2, "Raf 12": 2, "Kolarac 1": 1}
+    assert {group.size for group in session.scalars(select(StudentGroup))} == {1}
+
+
+def test_session_requires_the_type_of_the_room_it_is_in(session: Session, content):
+    load(session, parse_schedule(content), YEAR)
+
+    required = {
+        (p.room.name, p.day): p.class_session.required_room_type for p in session.scalars(select(Placement))
+    }
+    assert required == {
+        ("Raf 6", 0): "amfiteatar",
+        ("Raf 3", 1): "računarska učionica",
+        ("Raf 3", 2): "računarska učionica",
+        ("Raf 12", 3): "MD",
+        ("Kolarac 1", 4): "amfiteatar",
+    }
+
+
+def test_imported_schedule_fits_its_rooms(session: Session, content):
+    load(session, parse_schedule(content), YEAR)
+
+    placements = session.scalars(select(Placement)).all()
+    assert placements
+    for placement in placements:
+        groups = placement.class_session.student_groups
+        assert sum(group.size for group in groups) <= placement.room.capacity
+        assert placement.class_session.required_room_type == placement.room.room_type
+
+
+def test_session_in_a_room_without_type_requires_the_type_of_its_class(session: Session, content):
+    next(room for room in content["rooms"] if room["name"] == "Kolarac 1")["type"] = None
+
+    load(session, parse_schedule(content), YEAR)
+
+    placement = session.scalars(select(Placement).join(Room).where(Room.name == "Kolarac 1")).one()
+    assert placement.class_session.required_room_type == "amfiteatar"
 
 
 def test_records_without_id_are_stored_without_external_id(session: Session, content):
