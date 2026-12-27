@@ -441,6 +441,24 @@ class ConstraintOut(ApiModel):
     is_hard: bool
 
 
+class RuleOut(BaseModel):
+    """Pravilo za ceo raspored, kakvo važi u semestru."""
+
+    type: str
+    label: str
+    enabled: bool
+    weight: int
+    default_weight: int
+    # Ostali parametri pravila, na primer dnevne granice.
+    parameters: dict[str, int]
+
+
+class RuleIn(BaseModel):
+    enabled: bool
+    weight: int = Field(ge=1, le=100)
+    parameters: dict[str, int] = Field(default_factory=dict, max_length=10)
+
+
 # Mreža nema više ćelija od ovoga ni sa sedam dana i slotovima od pola sata.
 Cells = Annotated[list[Cell], Field(max_length=1000)]
 Priority = Annotated[int, Field(ge=1, le=5)]
@@ -521,11 +539,17 @@ class AvailabilityOverviewOut(BaseModel):
 class ViolationOut(ApiModel):
     # Primerak iz kataloga. Osnovna pravila, na primer preklapanje, ga nemaju.
     constraint_id: int | None
+    # Pravilo nad smeštajem navodi čas i nastavnika, pravilo nad danom nastavnika ili grupu i dan,
+    # a pravilo nad parom grupu i predmet.
     placement_id: int | None
-    class_session_id: int
-    teacher_id: int
+    class_session_id: int | None
+    teacher_id: int | None
+    group_id: int | None
+    day: int | None
+    course_id: int | None
     # Šta je prekršeno: vrsta prozora (unavailable, avoid, prefer) ili osnovno pravilo
-    # (teacher_overlap, group_overlap, room_overlap, capacity, room_type, equipment, outside_grid).
+    # (teacher_overlap, group_overlap, room_overlap, capacity, room_type, equipment, outside_grid)
+    # ili pravilo za ceo raspored (teacher_gap, group_gap, teaching_day, daily_limit, exercise_before_lecture).
     kind: str
     # Razlog, za korisnika.
     reason: str

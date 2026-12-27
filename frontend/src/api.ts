@@ -223,6 +223,18 @@ export type AvailabilityOverview = {
   teachers: TeacherAvailability[];
 };
 
+/** Pravilo za ceo raspored, kakvo važi u semestru. */
+export type Rule = {
+  type: string;
+  label: string;
+  enabled: boolean;
+  weight: number;
+  default_weight: number;
+  /** Ostali parametri pravila, na primer dnevne granice. */
+  parameters: Record<string, number>;
+};
+export type RuleInput = Pick<Rule, "enabled" | "weight" | "parameters">;
+
 /** Vrste prekršaja vremenskog prozora. Ostale vrste su osnovna pravila, na primer preklapanje. */
 export type WindowKind = "unavailable" | "avoid" | "prefer";
 
@@ -233,9 +245,13 @@ export type Evaluation = {
   violations: {
     /** Primerak iz kataloga. Osnovna pravila ga nemaju. */
     constraint_id: number | null;
+    /** Pravilo nad smeštajem navodi čas i nastavnika, nad danom nastavnika ili grupu i dan, a nad parom grupu i predmet. */
     placement_id: number | null;
-    class_session_id: number;
-    teacher_id: number;
+    class_session_id: number | null;
+    teacher_id: number | null;
+    group_id: number | null;
+    day: number | null;
+    course_id: number | null;
     kind: WindowKind | string;
     reason: string;
     is_hard: boolean;
@@ -370,6 +386,9 @@ export const api = {
       teacher_id,
     }),
   evaluation: (versionId: number) => get<Evaluation>(`/api/schedule-versions/${versionId}/evaluation`),
+  rules: (semesterId: number) => get<Rule[]>(`/api/semesters/${semesterId}/rules`),
+  setRule: (semesterId: number, type: string, input: RuleInput) =>
+    send<Rule>("PUT", `/api/semesters/${semesterId}/rules/${type}`, input),
   setAvailability: (semesterId: number, teacherId: number, input: AvailabilityInput) =>
     send<Availability>("PUT", `/api/semesters/${semesterId}/teachers/${teacherId}/availability`, input),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>

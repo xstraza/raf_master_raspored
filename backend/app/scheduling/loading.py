@@ -3,6 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.constraints import with_defaults
 from app.models import Allocation, ClassSession, Constraint, Placement, Room, ScheduleVersion, Semester
 from app.scheduling.problem import ClassSpec, ConstraintSpec, Problem, RoomSpec, Spot
 
@@ -43,7 +44,8 @@ def load_problem(session: Session, semester: Semester) -> Problem:
             for room in rooms
         ),
         classes=tuple(class_spec(class_session) for class_session in class_sessions),
-        constraints=tuple(
+        # Pravilo za ceo raspored bez primerka važi u početnom obliku.
+        constraints=with_defaults(
             ConstraintSpec(id=row.id, type=row.type, parameters=row.parameters, weight=row.weight, is_hard=row.is_hard)
             for row in constraints
         ),

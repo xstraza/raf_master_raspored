@@ -3,13 +3,22 @@
 import pytest
 from sqlalchemy import select
 
+from app.constraints import general
 from app.constraints.catalog import penalty_per_slot
-from app.models import ClassSession, Placement, Room, ScheduleVersion, Semester, Teacher
+from app.models import ClassSession, Constraint, Placement, Room, ScheduleVersion, Semester, Teacher
 from tests.test_schedule_weeks import winter  # noqa: F401
 
 # Petrović drži predavanja ponedeljkom u slotovima 0, 1 i 2.
 # Milić drži vežbe utorkom u slotovima 0 i 1, pa 2 i 3, i demonstracije sredom u slotu 8.
 MONDAY = [[0, 0], [0, 1], [0, 2]]
+
+
+@pytest.fixture(autouse=True)
+def only_windows_and_basic_rules(session, winter) -> None:
+    """Pravila za ceo raspored su isključena, da se ovde vide samo prozori i osnovna pravila."""
+    for kind in general.TYPES:
+        session.add(Constraint(semester=winter, type=kind.name, parameters={"enabled": False}, weight=kind.default_weight))
+    session.flush()
 
 
 @pytest.fixture

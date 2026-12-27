@@ -13,12 +13,18 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.constraints.catalog import ConstraintType, Finding, InvalidConstraint, PlacementRule, penalty_per_slot
+from app.constraints.catalog import (
+    TEACHER,
+    ConstraintType,
+    Finding,
+    InvalidConstraint,
+    PlacementRule,
+    penalty_per_slot,
+)
 from app.models import Constraint, Semester, Teacher
 from app.scheduling.problem import ClassSpec, ConstraintSpec, Spot
 
 NAME = "time_window"
-TEACHER = "teacher"
 NOTE_LENGTH = 2000
 PRIORITIES = range(1, 6)
 DEFAULT_PRIORITY = 3

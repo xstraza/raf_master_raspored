@@ -11,6 +11,7 @@ import GroupsPage from "./pages/GroupsPage";
 import HomePage from "./pages/HomePage";
 import ProgramsPage from "./pages/ProgramsPage";
 import RoomsPage from "./pages/RoomsPage";
+import RulesPage from "./pages/RulesPage";
 import SchedulePage from "./pages/SchedulePage";
 import TeachersPage from "./pages/TeachersPage";
 
@@ -27,6 +28,7 @@ export default function App() {
           <Route path="grupe" element={<GroupsPage />} />
           <Route path="raspodela" element={<AllocationsPage />} />
           <Route path="dostupnost" element={<AvailabilityPage />} />
+          <Route path="pravila" element={<RulesPage />} />
           <Route path="raspored" element={<SchedulePage />} />
           <Route path="otkazani-casovi" element={<ChangesPage />} />
           <Route path="dogadjaji" element={<EventsPage />} />
