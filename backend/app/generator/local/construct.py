@@ -40,7 +40,7 @@ def construct(
 
     skipped = []
     for cls in waiting:
-        if budget.spent():
+        if budget.asked_to_stop():
             skipped.append(cls)
             continue
         free = [spot for spot in domains.spots(cls) if state.is_free(cls, spot)]

@@ -16,6 +16,12 @@ class Budget:
         self.steps = 0
         self.stopped = False
 
+    def asked_to_stop(self) -> bool:
+        """Da li je tražen prekid. Početni raspored ne broji korake i ne gleda vreme, samo ovo."""
+        if not self.stopped and self._should_stop():
+            self.stopped = True
+        return self.stopped
+
     def spent(self, share: float = 1.0) -> bool:
         """Da li je potrošen dati deo vremena i koraka, ili je tražen prekid."""
         if self.stopped or self._should_stop():

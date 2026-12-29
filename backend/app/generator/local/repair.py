@@ -84,7 +84,9 @@ def _overlaps(state: State, class_id: int) -> tuple[int, int, int]:
 RETURN_STEPS = 100
 
 
-def settle(state: State, domains: Domains, rng: random.Random, budget: Budget) -> list[ClassSpec]:
+def settle(
+    state: State, domains: Domains, rng: random.Random, budget: Budget, share: float = 1.0
+) -> list[ClassSpec]:
     """Ostavlja raspored bez konflikata i vraća časove koji su zato morali da izađu iz njega.
 
     Posle skidanja se svaki skinut čas još jednom vraća, uz kratku popravku. Ako popravka
@@ -97,12 +99,12 @@ def settle(state: State, domains: Domains, rng: random.Random, budget: Budget) -
         if free is not None:
             state.place(cls, free)
             continue
-        if budget.spent():
+        if budget.spent(share):
             out.append(cls)
             continue
         before = dict(state.placements)
         state.place(cls, best_spot(state, domains, cls, rng))
-        repair(state, domains, rng, budget, steps=RETURN_STEPS)
+        repair(state, domains, rng, budget, share=share, steps=RETURN_STEPS)
         if state.conflicted:
             state.reset(before)
             out.append(cls)
