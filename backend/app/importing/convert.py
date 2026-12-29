@@ -20,6 +20,8 @@ from collections import Counter, defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
+from app.importing.data import COMPUTER_ROOM, LECTURE_HALL
+
 DAYS = {"PON": 0, "UTO": 1, "SRE": 2, "ČET": 3, "PET": 4}
 FIRST_HOUR = 9
 
@@ -37,7 +39,9 @@ PROGRAM_BY_MARK = {"0": "RN", "1": "SI", "2": "RI", "s": "S", "d": "MD", "sm": "
 # Oznake grupa za koje program nije poznat.
 GROUPS_WITHOUT_PROGRAM = re.compile(r"^13\d$")
 
-ROOM_TYPES = {"u": "računarska učionica", "a": "amfiteatar", "MD": "MD", "online": "online"}
+ROOM_TYPES = {"u": COMPUTER_ROOM, "a": LECTURE_HALL, "MD": "MD", "online": "online"}
+# Učionice bez oznake tipa u zagradi. Sale na Kolarcu primaju više grupa, kao amfiteatri.
+ROOM_TYPES_BY_NAME = {re.compile(r"^Kolarac\b"): LECTURE_HALL}
 
 EXCLUDED_SUBJECT = re.compile(r"^MCF\b")
 
@@ -74,11 +78,16 @@ def parse_time(value: str) -> tuple[int, int, int]:
 
 
 def parse_room(value: str) -> tuple[str, str | None]:
-    """ "Raf 3 (u)" daje naziv i tip učionice."""
+    """ "Raf 3 (u)" daje naziv i tip učionice.
+
+    Učionica bez oznake dobija tip po nazivu ili, ako ga nema, svoj naziv kao tip.
+    Takva učionica je jedina svog tipa, pa časovi koji je traže ostaju u njoj.
+    """
     match = re.fullmatch(r"(.*?)\s*\((.+)\)", value.strip())
-    if not match:
-        return value.strip(), None
-    return match.group(1), ROOM_TYPES.get(match.group(2), match.group(2))
+    if match:
+        return match.group(1), ROOM_TYPES.get(match.group(2), match.group(2))
+    name = value.strip()
+    return name, next((kind for pattern, kind in ROOM_TYPES_BY_NAME.items() if pattern.search(name)), name)
 
 
 def parse_group(name: str) -> dict:

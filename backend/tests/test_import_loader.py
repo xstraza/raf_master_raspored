@@ -138,6 +138,21 @@ def test_other_class_sessions_have_no_groups_yet(session: Session, data: ImportD
     assert all(s.student_groups == [] for s in sessions)
 
 
+def test_class_session_without_a_schedule_requires_a_room_by_its_class_type(session: Session, data: ImportData):
+    load(session, data, YEAR)
+
+    required = {
+        (s.allocation.class_type, s.required_room_type) for s in session.scalars(select(ClassSession))
+    }
+    assert required == {(ClassType.LECTURE, "amfiteatar"), (ClassType.EXERCISE, "računarska učionica")}
+
+
+def test_repeaters_group_has_the_size_of_one_group(session: Session, data: ImportData):
+    load(session, data, YEAR)
+
+    assert {group.size for group in session.scalars(select(StudentGroup))} == {1}
+
+
 def test_session_count_mismatch_is_a_warning_not_an_error(session: Session, data: ImportData):
     report = load(session, data, YEAR)
 

@@ -328,7 +328,7 @@ export const s = {
       empty: "Semestar nema neradne periode.",
       confirmDelete: (label: string) => `Obrisati neradni period „${label}”?`,
     },
-    seats: (capacity: number) => `${capacity} mesta`,
+    seats: (capacity: number) => `kapacitet ${capacity}`,
     weeks: {
       field: "Nedelja",
       previous: "Prethodna nedelja",

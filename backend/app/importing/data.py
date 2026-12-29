@@ -5,6 +5,11 @@ from dataclasses import dataclass, field
 from app.models import ClassType, TeacherTitle, Term
 
 
+# Tipovi učionica koje uvoz sam dodeljuje.
+LECTURE_HALL = "amfiteatar"
+COMPUTER_ROOM = "računarska učionica"
+
+
 class ImportFileError(Exception):
     """Fajl ne može da se uveze. Nosi spisak grešaka razumljivih korisniku."""
 
