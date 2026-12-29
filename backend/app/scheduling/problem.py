@@ -64,6 +64,10 @@ class Problem:
     rooms: tuple[RoomSpec, ...]
     classes: tuple[ClassSpec, ...]
     constraints: tuple[ConstraintSpec, ...] = field(default=())
+    # Zaključani smeštaji, po času. Generator ih ne sme da menja.
+    locked: Mapping[int, "Spot"] = field(default_factory=dict)
+    # Polazni smeštaji nezaključanih časova, za režim „doradi”.
+    initial: Mapping[int, "Spot"] = field(default_factory=dict)
 
     @cached_property
     def room_by_id(self) -> dict[int, RoomSpec]:

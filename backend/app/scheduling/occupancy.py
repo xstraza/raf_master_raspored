@@ -51,6 +51,27 @@ class Occupancy:
             for cell in cells:
                 row[cell] += by
 
+    def clashes(self, cls: ClassSpec, spot: Spot) -> int:
+        """U koliko slotova bi čas, koji još nije u tabelama, delio nastavnika, neku grupu ili učionicu.
+
+        Svaki slot se broji posebno za nastavnika, za grupe i za učionicu, pa mesto bez konflikta daje nulu.
+        """
+        cells = self.cells(cls, spot)
+        rows = self._rows(cls, spot)
+        teacher_row, group_rows = rows[0], rows[1 : 1 + len(cls.group_ids)]
+        room_rows = rows[1 + len(cls.group_ids) :]
+        found = 0
+        for cell in cells:
+            found += teacher_row[cell] > 0
+            found += any(row[cell] > 0 for row in group_rows)
+            found += any(row[cell] > 0 for row in room_rows)
+        return found
+
+    def is_free(self, cls: ClassSpec, spot: Spot) -> bool:
+        """Da li su nastavnik, sve grupe i učionica slobodni u svim slotovima časa."""
+        cells = self.cells(cls, spot)
+        return not any(row[cell] for row in self._rows(cls, spot) for cell in cells)
+
     def day_mask(self, row: list[int], day: int) -> int:
         """Zauzeti slotovi jednog dana kao bitovi: bit 0 je prvi slot."""
         start = day * self.problem.slots_per_day
