@@ -67,6 +67,17 @@ class Occupancy:
             found += any(row[cell] > 0 for row in room_rows)
         return found
 
+    def blockers(self, cls: ClassSpec, spot: Spot) -> tuple[bool, bool, bool]:
+        """Šta času, koji još nije u tabelama, zauzima mesto: nastavnik, neka grupa, učionica."""
+        cells = self.cells(cls, spot)
+        rows = self._rows(cls, spot)
+        groups = len(cls.group_ids)
+        return (
+            any(rows[0][cell] for cell in cells),
+            any(row[cell] for row in rows[1 : 1 + groups] for cell in cells),
+            any(row[cell] for row in rows[1 + groups :] for cell in cells),
+        )
+
     def is_free(self, cls: ClassSpec, spot: Spot) -> bool:
         """Da li su nastavnik, sve grupe i učionica slobodni u svim slotovima časa."""
         cells = self.cells(cls, spot)
