@@ -2,12 +2,12 @@
 
 import random
 
-from app.generator.contract import Mode, ShouldStop, SolveSettings, Unplaced
-from app.generator.domain import Domains, why_taken
-from app.scheduling.occupancy import Occupancy
-from app.scheduling.problem import ClassSpec, Problem, Spot
-
-STOPPED = "Generisanje je prekinuto pre nego što je čas došao na red."
+from app.generator.contract import Mode, SolveSettings
+from app.generator.domain import Domains
+from app.generator.local.budget import Budget
+from app.generator.local.repair import best_spot
+from app.generator.local.state import State
+from app.scheduling.problem import ClassSpec, Problem
 
 
 def order(problem: Problem, domains: Domains, rng: random.Random) -> list[ClassSpec]:
@@ -21,37 +21,28 @@ def order(problem: Problem, domains: Domains, rng: random.Random) -> list[ClassS
 
 
 def construct(
-    problem: Problem,
-    settings: SolveSettings,
-    domains: Domains,
-    occupancy: Occupancy,
-    placements: dict[int, Spot],
-    rng: random.Random,
-    should_stop: ShouldStop,
-) -> list[Unplaced]:
-    """Dopunjava `placements` i tabele zauzeća. Vraća časove za koje nema slobodnog mesta."""
+    settings: SolveSettings, state: State, domains: Domains, rng: random.Random, budget: Budget
+) -> list[ClassSpec]:
+    """Smešta nezaključane časove. Čas bez slobodnog mesta ide na mesto sa najmanje konflikata.
+
+    Vraća časove koji nisu došli na red jer je traženo da pretraga stane.
+    """
+    problem = state.problem
     waiting = order(problem, domains, rng)
 
     if settings.mode is Mode.IMPROVE:
         # Polazni smeštaj ostaje gde je, ako je i dalje moguć i slobodan. Ostali časovi se raspoređuju iznova.
         for cls in list(waiting):
             spot = problem.initial.get(cls.id)
-            if spot is not None and domains.allows(cls, spot) and occupancy.is_free(cls, spot):
-                occupancy.add(cls, spot)
-                placements[cls.id] = spot
+            if spot is not None and domains.allows(cls, spot) and state.is_free(cls, spot):
+                state.place(cls, spot)
                 waiting.remove(cls)
 
-    unplaced = []
+    skipped = []
     for cls in waiting:
-        if should_stop():
-            unplaced.append(Unplaced(cls.id, STOPPED))
+        if budget.spent():
+            skipped.append(cls)
             continue
-        spots = domains.spots(cls)
-        free = [spot for spot in spots if occupancy.is_free(cls, spot)]
-        if not free:
-            unplaced.append(Unplaced(cls.id, why_taken(occupancy, cls, spots)))
-            continue
-        spot = rng.choice(free)
-        occupancy.add(cls, spot)
-        placements[cls.id] = spot
-    return sorted(unplaced, key=lambda u: u.class_id)
+        free = [spot for spot in domains.spots(cls) if state.is_free(cls, spot)]
+        state.place(cls, rng.choice(free) if free else best_spot(state, domains, cls, rng))
+    return skipped

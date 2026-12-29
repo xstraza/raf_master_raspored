@@ -1,4 +1,4 @@
-"""Sopstveni generator: provera pre pretrage i početni raspored."""
+"""Sopstveni generator: provera pre pretrage, početni raspored i popravka konflikata."""
 
 import random
 
@@ -9,7 +9,10 @@ from app.generator import GENERATORS, LOCAL, SolveSettings, Status
 from app.generator.contract import Mode
 from app.generator.domain import Domains
 from app.generator.local import solve
+from app.generator.local.budget import Budget
 from app.generator.local.construct import order
+from app.generator.local.repair import drop_conflicts, repair, settle
+from app.generator.local.state import State
 from app.scheduling.problem import ClassSpec, ConstraintSpec, Problem, RoomSpec, Spot
 
 LAB, HALL = 1, 2
@@ -139,7 +142,7 @@ def test_class_without_a_free_spot_is_reported_with_who_is_taken():
     # Jedan dan od četiri slota, a nastavnik ima tri časa od po dva slota.
     given = problem(lesson(1), lesson(2), lesson(3), days=(0,))
 
-    solution = solve(given, SolveSettings())
+    solution = solve(given, SolveSettings(max_steps=200))
 
     assert len(solution.placements) == 2
     assert solution.status is Status.PARTIAL
@@ -189,3 +192,156 @@ def test_generator_stops_when_asked_and_reports_the_rest():
     assert len(solution.unplaced) == 8
     assert {u.reason for u in solution.unplaced} == {"Generisanje je prekinuto pre nego što je čas došao na red."}
     assert solution.status is Status.PARTIAL
+
+
+# Popravka konflikata.
+
+
+def full_room(classes: int) -> Problem:
+    """Jedna učionica, dva dana po četiri slota i časovi od po dva slota, svaki sa svojim nastavnikom.
+
+    Četiri časa tačno popunjavaju učionicu, ali samo ako svaki počne u slotu 0 ili 2.
+    """
+    rooms = (RoomSpec(id=LAB),)
+    return problem(*(lesson(id, teacher=id) for id in range(1, classes + 1)), rooms=rooms)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_classes_left_without_a_free_spot_are_fitted_by_repair(seed):
+    given = full_room(4)
+
+    solution = solve(given, SolveSettings(seed=seed, max_steps=2000))
+
+    assert (solution.status, solution.unplaced) == (Status.COMPLETE, [])
+    assert sorted((spot.day, spot.start_slot) for spot in solution.placements.values()) == [(0, 0), (0, 2), (1, 0), (1, 2)]
+    assert evaluate_schedule(given, solution.placements).hard_violations == 0
+
+
+def test_starting_schedule_alone_does_not_always_fit_them():
+    # Bez popravke bi čas koji slučajno počne u slotu 1 ostavio dan u koji ne staje više nijedan.
+    def conflicts_after_construction(seed: int) -> int:
+        solution = solve(full_room(4), SolveSettings(seed=seed, max_steps=0))
+        return len(solution.unplaced)
+
+    assert any(conflicts_after_construction(seed) for seed in range(20))
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_result_never_has_a_hard_violation_when_not_everything_fits(seed):
+    given = full_room(5)
+
+    solution = solve(given, SolveSettings(seed=seed, max_steps=2000))
+
+    assert solution.status is Status.PARTIAL
+    assert len(solution.unplaced) == 1
+    assert len(solution.placements) == 4
+    assert solution.unplaced[0].reason.startswith("Sva moguća mesta su zauzeta. Od 6 mesta nastavnik je zauzet na 0")
+    assert evaluate_schedule(given, solution.placements).hard_violations == 0
+
+
+def test_same_seed_and_step_limit_give_the_same_solution():
+    given = full_room(5)
+
+    assert solve(given, SolveSettings(seed=3, max_steps=300)) == solve(given, SolveSettings(seed=3, max_steps=300))
+
+
+def test_repair_moves_the_class_that_is_in_conflict_with_a_locked_one():
+    given = problem(lesson(1), lesson(2), rooms=(RoomSpec(id=LAB),), days=(0,), locked={1: Spot(0, 0, LAB)})
+
+    for seed in range(10):
+        solution = solve(given, SolveSettings(seed=seed, max_steps=100))
+        assert solution.placements == {1: Spot(0, 0, LAB), 2: Spot(0, 2, LAB)}
+
+
+def test_time_limit_ends_the_repair():
+    given = full_room(6)
+
+    solution = solve(given, SolveSettings(time_limit_seconds=0.05))
+
+    assert solution.status is Status.PARTIAL
+    assert evaluate_schedule(given, solution.placements).hard_violations == 0
+
+
+def test_stop_during_repair_still_returns_a_schedule_without_conflicts():
+    given = full_room(6)
+    calls = iter([False] * 20 + [True] * 1000)
+
+    solution = solve(given, SolveSettings(), lambda: next(calls))
+
+    assert evaluate_schedule(given, solution.placements).hard_violations == 0
+    assert len(solution.placements) + len(solution.unplaced) == 6
+
+
+def test_state_tracks_which_classes_are_in_conflict():
+    first, second, third = lesson(1, teacher=1, groups=(10,)), lesson(2, teacher=2, groups=(10,)), lesson(3, teacher=3)
+    state = State(problem(first, second, third))
+
+    state.place(first, Spot(0, 0, LAB))
+    state.place(third, Spot(0, 0, HALL))
+    assert state.conflicted == set()
+
+    # Druga grupa 10 u istom slotu: u konfliktu su oba časa te grupe, a treći nije.
+    state.place(second, Spot(0, 1, HALL))
+    assert state.conflicted == {1, 2, 3}
+
+    assert state.remove(second) == Spot(0, 1, HALL)
+    assert state.conflicted == set()
+    assert state.placements == {1: Spot(0, 0, LAB), 3: Spot(0, 0, HALL)}
+
+
+def test_class_stays_in_conflict_while_it_overlaps_someone_else():
+    classes = [lesson(id, teacher=1) for id in (1, 2, 3)]
+    state = State(problem(*classes))
+    for cls in classes:
+        state.place(cls, Spot(0, 0, LAB))
+
+    state.remove(classes[2])
+
+    assert state.conflicted == {1, 2}
+    state.remove(classes[1])
+    assert state.conflicted == set()
+
+
+def test_repair_clears_the_conflicts_it_can():
+    classes = [lesson(id, teacher=id) for id in (1, 2, 3, 4)]
+    given = problem(*classes, rooms=(RoomSpec(id=LAB),))
+    state = State(given)
+    for cls in classes:
+        state.place(cls, Spot(0, 0, LAB))
+    budget = Budget(SolveSettings(max_steps=500), lambda: False)
+
+    repair(state, Domains(given), random.Random(0), budget)
+
+    assert state.conflicted == set()
+    assert evaluate_schedule(given, state.placements).hard_violations == 0
+    assert 0 < budget.steps <= 500
+
+
+def test_dropping_conflicts_removes_the_class_that_overlaps_the_most():
+    # Čas 1 traje ceo dan i preklapa se sa oba druga, a oni se međusobno ne preklapaju.
+    whole_day, morning, afternoon = lesson(1, teacher=1, duration=4), lesson(2, teacher=2), lesson(3, teacher=3)
+    state = State(problem(whole_day, morning, afternoon, rooms=(RoomSpec(id=LAB),)))
+    state.place(whole_day, Spot(0, 0, LAB))
+    state.place(morning, Spot(0, 0, LAB))
+    state.place(afternoon, Spot(0, 2, LAB))
+
+    dropped = drop_conflicts(state)
+
+    assert [cls.id for cls in dropped] == [1]
+    assert sorted(state.placements) == [2, 3]
+    assert state.conflicted == set()
+
+
+def test_failed_return_of_a_dropped_class_leaves_the_schedule_as_it_was():
+    classes = [lesson(id, teacher=id) for id in range(1, 6)]
+    given = problem(*classes, rooms=(RoomSpec(id=LAB),))
+    state = State(given)
+    for cls, spot in zip(classes, [Spot(0, 0, LAB), Spot(0, 2, LAB), Spot(1, 0, LAB), Spot(1, 2, LAB), Spot(0, 0, LAB)]):
+        state.place(cls, spot)
+
+    out = settle(state, Domains(given), random.Random(0), Budget(SolveSettings(max_steps=500), lambda: False))
+
+    assert len(out) == 1
+    assert len(state.placements) == 4
+    assert state.conflicted == set()
+    assert evaluate_schedule(given, state.placements).hard_violations == 0
