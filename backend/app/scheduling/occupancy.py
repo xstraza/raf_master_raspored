@@ -51,6 +51,15 @@ class Occupancy:
             for cell in cells:
                 row[cell] += by
 
+    def day_mask(self, row: list[int], day: int) -> int:
+        """Zauzeti slotovi jednog dana kao bitovi: bit 0 je prvi slot."""
+        start = day * self.problem.slots_per_day
+        mask = 0
+        for slot in range(self.problem.slots_per_day):
+            if row[start + slot]:
+                mask |= 1 << slot
+        return mask
+
     def overlaps(self, cls: ClassSpec, spot: Spot) -> tuple[int, int, int]:
         """U koliko svojih slotova čas, koji je već u tabelama, deli nastavnika, neku grupu i učionicu."""
         cells = self.cells(cls, spot)

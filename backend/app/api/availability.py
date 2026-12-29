@@ -250,6 +250,8 @@ def get_evaluation(version_id: int, session: Session = Depends(get_session)):
 
     teachers: dict[int, TeacherScoreOut] = {}
     for violation in evaluation.violations:
+        if violation.teacher_id is None:
+            continue
         own = teachers.setdefault(
             violation.teacher_id, TeacherScoreOut(teacher_id=violation.teacher_id, score=0, hard_violations=0)
         )

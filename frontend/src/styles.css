@@ -1689,3 +1689,37 @@ button.link {
   color: var(--muted);
   font-size: 0.85em;
 }
+
+/* Pravila rasporeda */
+table.rules td {
+  vertical-align: top;
+}
+
+table.rules .hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+table.rules tr.muted td:first-child,
+table.rules tr.muted .hint {
+  color: var(--muted);
+}
+
+table.rules input[type="number"] {
+  width: 4.5rem;
+}
+
+table.rules .rule-limit {
+  display: block;
+  margin-bottom: 0.25rem;
+}
+
+table.rules button.link {
+  margin-left: 0.75rem;
+}
+
+/* Širina je stalna, da se kolone ne pomeraju kad se pojavi „Otkaži”. */
+table.rules td:last-child {
+  min-width: 11rem;
+  white-space: nowrap;
+}

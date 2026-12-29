@@ -80,3 +80,24 @@ class Problem:
 
 # Raspored: mesto svakog raspoređenog časa, po identifikatoru časa.
 Schedule = Mapping[int, Spot]
+
+LECTURE = "lecture"
+EXERCISE = "exercise"
+
+
+def week_slot(problem: Problem, spot: Spot) -> int:
+    """Redni broj početnog slota u nedelji, od ponedeljka."""
+    return spot.day * problem.slots_per_day + spot.start_slot
+
+
+def course_pairs(problem: Problem, schedule: Schedule) -> dict[tuple[int, int], tuple[list[int], list[int]]]:
+    """Za svaki par grupe i predmeta: počeci predavanja i počeci vežbi u nedelji."""
+    pairs: dict[tuple[int, int], tuple[list[int], list[int]]] = {}
+    for class_id, spot in schedule.items():
+        cls = problem.class_by_id[class_id]
+        if cls.course_id is None or cls.class_type not in (LECTURE, EXERCISE):
+            continue
+        for group_id in cls.group_ids:
+            lectures, exercises = pairs.setdefault((group_id, cls.course_id), ([], []))
+            (lectures if cls.class_type == LECTURE else exercises).append(week_slot(problem, spot))
+    return pairs
