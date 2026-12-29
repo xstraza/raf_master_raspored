@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { Link, useSearchParams } from "react-router";
 
 import { api, ApiError, type Event, type Placement, type Room, type Schedule } from "../api";
-import { landing, MARKED, marksOf, stateOf, type Marks } from "../availability";
+import { landing, MARKED, marksOf, stateOf, windowScore, type Marks } from "../availability";
 import { colorKey, colorStyle, hasYears, hue, programsIn, YEARS } from "../colors";
 import { addDays, formatDay, mondayOf } from "../dates";
 import { buildings } from "../day";
@@ -1162,10 +1162,8 @@ export default function SchedulePage() {
     subjects(placement, mode).some((option) => option.id === selectedId),
   );
 
-  const teacherScore = evaluation.data?.teachers.find((own) => own.teacher_id === selectedId) ?? {
-    score: 0,
-    hard_violations: 0,
-  };
+  const allScore = evaluation.data ? windowScore(evaluation.data) : null;
+  const teacherScore = evaluation.data ? windowScore(evaluation.data, selectedId) : null;
 
   return (
     <>
@@ -1193,9 +1191,9 @@ export default function SchedulePage() {
         )}
       </div>
       <p className="count">{summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
-      {evaluation.data && anyWindows && (
+      {allScore && teacherScore && anyWindows && (
         <p className="count">
-          {s.schedule.availability.score(evaluation.data.score, evaluation.data.hard_violations)}
+          {s.schedule.availability.score(allScore.score, allScore.hard_violations)}
           {mode === "nastavnik" && (
             <> · {s.schedule.availability.teacherScore(teacherScore.score, teacherScore.hard_violations)}</>
           )}

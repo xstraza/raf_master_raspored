@@ -6,14 +6,16 @@ bez ćelija, i nosi belešku, oznaku „bez ograničenja” i oznaku da je unos 
 """
 
 import enum
+from collections.abc import Sequence
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.constraints.catalog import ConstraintType, InvalidConstraint, Violation, penalty_per_slot
-from app.models import Constraint, Placement, Semester, Teacher
+from app.constraints.catalog import ConstraintType, Finding, InvalidConstraint, PlacementRule, penalty_per_slot
+from app.models import Constraint, Semester, Teacher
+from app.scheduling.problem import ClassSpec, ConstraintSpec, Spot
 
 NAME = "time_window"
 TEACHER = "teacher"
@@ -66,54 +68,63 @@ def check(session: Session, semester: Semester, parameters: dict, weight: int, i
     return {**data.model_dump(mode="json"), "cells": [list(cell) for cell in sorted(data.cells)]}
 
 
-def evaluate(constraints: list[Constraint], placements: list[Placement]) -> list[Violation]:
+REASONS = {
+    Kind.UNAVAILABLE.value: "Nastavnik u ovom terminu ne može.",
+    Kind.AVOID.value: "Nastavnik u ovom terminu radije ne bi.",
+    Kind.PREFER.value: "Termin je van željenih termina nastavnika.",
+}
+
+
+def placement_rule(constraints: Sequence[ConstraintSpec]) -> PlacementRule:
     """Svaki slot časa se ocenjuje prema ćeliji nastavnika u koju pada.
 
     „Ne može” je tvrd prekršaj, a „radije ne” košta prioritet tog prozora. Kad nastavnik ima
     ćelije „želi”, slot u slobodnoj ćeliji košta prioritet prozora „želi”. Gleda se nastavnik
     koji čas drži, a to ne mora da bude nastavnik iz raspodele.
     """
-    windows: dict[int, dict[Kind, Constraint]] = {}
+    windows: dict[int, dict[Kind, tuple[ConstraintSpec, frozenset[Cell]]]] = {}
     for constraint in constraints:
         if constraint.parameters["subject"] == TEACHER:
-            windows.setdefault(constraint.parameters["subject_id"], {})[Kind(constraint.parameters["kind"])] = constraint
-
-    found = []
-    for placement in placements:
-        class_session = placement.class_session
-        own = windows.get(class_session.teacher_id)
-        if not own:
-            continue
-        cells = {kind: {tuple(cell) for cell in row.parameters["cells"]} for kind, row in own.items()}
-        taken = [(placement.day, placement.start_slot + offset) for offset in range(class_session.duration_slots)]
-        marked = set().union(*cells.values())
-        # Slot van svih prozora krši „želi”, ako ga nastavnik ima.
-        broken = {
-            Kind.UNAVAILABLE: [cell for cell in taken if cell in cells.get(Kind.UNAVAILABLE, ())],
-            Kind.AVOID: [cell for cell in taken if cell in cells.get(Kind.AVOID, ())],
-            Kind.PREFER: [cell for cell in taken if cell not in marked] if cells.get(Kind.PREFER) else [],
-        }
-        for kind, slots in broken.items():
-            if not slots:
-                continue
-            row = own[kind]
-            found.append(
-                Violation(
-                    constraint_id=row.id,
-                    placement_id=placement.id,
-                    class_session_id=class_session.id,
-                    teacher_id=class_session.teacher_id,
-                    kind=kind.value,
-                    is_hard=row.is_hard,
-                    priority=None if row.is_hard else row.weight,
-                    slots=len(slots),
-                    penalty=0 if row.is_hard else len(slots) * penalty_per_slot(row.weight),
-                )
+            cells = frozenset(tuple(cell) for cell in constraint.parameters["cells"])
+            windows.setdefault(constraint.parameters["subject_id"], {})[Kind(constraint.parameters["kind"])] = (
+                constraint,
+                cells,
             )
-    return found
+    # Slot van svih prozora krši „želi”, ako ga nastavnik ima.
+    marked = {subject_id: frozenset().union(*(cells for _, cells in own.values())) for subject_id, own in windows.items()}
+    empty: frozenset[Cell] = frozenset()
+
+    def rule(cls: ClassSpec, spot: Spot) -> list[Finding]:
+        own = windows.get(cls.teacher_id)
+        if not own:
+            return []
+        taken = [(spot.day, spot.start_slot + offset) for offset in range(cls.duration)]
+        found = []
+        for kind in Kind:
+            if kind not in own:
+                continue
+            constraint, cells = own[kind]
+            if kind is Kind.PREFER:
+                slots = sum(1 for cell in taken if cell not in marked[cls.teacher_id]) if cells else 0
+            else:
+                slots = sum(1 for cell in taken if cell in (cells or empty))
+            if slots:
+                found.append(
+                    Finding(
+                        kind=kind.value,
+                        is_hard=constraint.is_hard,
+                        slots=slots,
+                        penalty=0 if constraint.is_hard else slots * penalty_per_slot(constraint.weight),
+                        constraint_id=constraint.id,
+                        priority=None if constraint.is_hard else constraint.weight,
+                    )
+                )
+        return found
+
+    return rule
 
 
-TYPE = ConstraintType(name=NAME, label="Vremenski prozor", check=check, evaluate=evaluate)
+TYPE = ConstraintType(name=NAME, label="Vremenski prozor", check=check, placement_rule=placement_rule, reasons=REASONS)
 
 
 def _of_teacher(teacher_id: int):

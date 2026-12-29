@@ -1,5 +1,5 @@
 /** Mreža dostupnosti nastavnika: stanja ćelija i bojenje. */
-import type { Availability, AvailabilityInput, Cell } from "./api";
+import type { Availability, AvailabilityInput, Cell, Evaluation } from "./api";
 
 /** Stanje ćelije. Slobodne ćelije se ne čuvaju. */
 export type CellState = "free" | "unavailable" | "avoid" | "prefer";
@@ -113,4 +113,23 @@ export function landing(marks: Marks | undefined, day: number, startSlot: number
     if (state === "free" && wishes) found.prefer++;
   }
   return found;
+}
+
+const WINDOW_KINDS: readonly string[] = ["unavailable", "avoid", "prefer"];
+
+/**
+ * Kazna i broj tvrdih prekršaja koji potiču od vremenskih prozora, za sve nastavnike ili za jednog.
+ * Ocena verzije broji i osnovna pravila, na primer preklapanja, a ona nisu dostupnost nastavnika.
+ */
+export function windowScore(
+  evaluation: Evaluation,
+  teacherId: number | null = null,
+): { score: number; hard_violations: number } {
+  const own = evaluation.violations.filter(
+    (violation) => WINDOW_KINDS.includes(violation.kind) && (teacherId === null || violation.teacher_id === teacherId),
+  );
+  return {
+    score: own.reduce((sum, violation) => sum + violation.penalty, 0),
+    hard_violations: own.filter((violation) => violation.is_hard).length,
+  };
 }

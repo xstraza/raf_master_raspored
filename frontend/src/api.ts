@@ -223,14 +223,21 @@ export type AvailabilityOverview = {
   teachers: TeacherAvailability[];
 };
 
-/** Ocena verzije rasporeda. Manja je bolja, a časovi u terminu „ne može” se broje posebno. */
+/** Vrste prekršaja vremenskog prozora. Ostale vrste su osnovna pravila, na primer preklapanje. */
+export type WindowKind = "unavailable" | "avoid" | "prefer";
+
+/** Ocena verzije rasporeda. Manja je bolja, a tvrdi prekršaji se broje posebno. */
 export type Evaluation = {
   score: number;
   hard_violations: number;
   violations: {
-    placement_id: number;
+    /** Primerak iz kataloga. Osnovna pravila ga nemaju. */
+    constraint_id: number | null;
+    placement_id: number | null;
+    class_session_id: number;
     teacher_id: number;
-    kind: "unavailable" | "avoid" | "prefer";
+    kind: WindowKind | string;
+    reason: string;
     is_hard: boolean;
     priority: number | null;
     slots: number;
