@@ -183,6 +183,7 @@ Vremenski prozori učionica i grupa:
 - Radnik čita podatke semestra kad preuzme pokretanje i ne zaključava ih dok generator radi. Pre upisa proverava da časovi i učionice iz ishoda i dalje postoje. Ako ne, ili ako ishod prema trenutnim podacima krši tvrdo ograničenje, pokretanje je neuspelo i verzija se ne upisuje.
 - Greška u generatoru daje neuspelo pokretanje sa opštom porukom. Pokretanje koje je radnik ostavio u toku, jer je ugašen, označava se kao neuspelo i ne ponavlja se samo.
 - Zahtev, prekid i verzija koju je pokretanje napravilo upisuju se u evidenciju izmena.
+- Stranica „Generisanje” pokreće generisanje i prikazuje pokretanja semestra, najnovija prva: stanje, proteklo vreme prema ograničenju, seme i ishod. Završeno pokretanje vodi na svoju verziju i prikazuje kaznu po pravilu i neraspoređene časove sa razlogom. Dok neko pokretanje čeka ili traje, stranica se osvežava sama. Proteklo vreme se meri prema vremenu servera.
 
 ### 4.6 Verzije rasporeda i ručna dorada
 

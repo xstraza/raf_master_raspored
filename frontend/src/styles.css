@@ -1723,3 +1723,83 @@ table.rules td:last-child {
   min-width: 11rem;
   white-space: nowrap;
 }
+
+/* Generisanje: forma za pokretanje i tabela pokretanja. */
+.generation-form {
+  margin-bottom: 1.25rem;
+}
+
+.generation-form .filters {
+  align-items: flex-end;
+  margin-bottom: 0.25rem;
+}
+
+.generation-form .duration {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.generation-form .field .duration input {
+  width: 4rem;
+  min-width: 0;
+}
+
+.generation-form .hint,
+.generation-runs .hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.25rem 0;
+}
+
+.generation-form details {
+  margin: 0.5rem 0;
+}
+
+.generation-form summary,
+.generation-runs summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.generation-form input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.generation-runs td {
+  vertical-align: top;
+}
+
+.generation-runs .moment {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.generation-runs .run-status {
+  white-space: nowrap;
+}
+
+.generation-runs .run-status.running {
+  font-weight: 600;
+}
+
+.generation-runs .run-status.failed {
+  color: var(--danger);
+}
+
+.generation-runs .run-status.queued,
+.generation-runs .run-status.cancelled {
+  color: var(--muted);
+}
+
+.generation-runs ul {
+  margin: 0.25rem 0;
+  padding-left: 1.25rem;
+}
+
+table.generation-rules {
+  width: auto;
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+}

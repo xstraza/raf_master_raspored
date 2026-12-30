@@ -13,6 +13,7 @@ const links = [
   { to: "/raspodela", label: s.nav.allocations },
   { to: "/dostupnost", label: s.nav.availability },
   { to: "/pravila", label: s.nav.rules },
+  { to: "/generisanje", label: s.nav.generation },
   { to: "/raspored", label: s.nav.schedule },
   { to: "/otkazani-casovi", label: s.nav.changes },
   { to: "/dogadjaji", label: s.nav.events },
