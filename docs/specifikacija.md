@@ -620,6 +620,69 @@ Generator se poredi sa postojećim, ručno napravljenim rasporedom, koji se ocen
 
 Poređenje se prikazuje po pravilu, a ne samo zbirno: slotovi pauza, nastavni dani, slotovi preko dnevne granice i slotovi u vremenskim prozorima. Vremenski prozori se porede tek kad dostupnost bude uneta, jer u vreme pravljenja postojećeg rasporeda nije postojala. Uz stvarne podatke testovi koriste male primere sa poznatim najboljim rešenjem i primere koji nemaju rešenje.
 
+### Merenje nad stvarnim podacima
+
+Mereno 30. 12. 2026. nad zimskim semestrom 2026/27: 376 časova, 29 učionica, podrazumevane težine. Dostupnost je uneta za jednog od 98 nastavnika. Deset pokretanja ispočetka, svako po 60 sekundi i sa svojim semenom, upoređeno je sa postojećim rasporedom. Merenje se ponavlja komandom `python -m app.generator.compare`, koja podatke samo čita.
+
+Kazna po pravilu:
+
+| Pokretanje | Časova | Tvrdih prekršaja | Ocena | Nastavni dani | Pauze grupa | Pauze nastavnika | Vežbe pre predavanja | Dnevna granica | Van termina „želi” |
+|---|---|---|---|---|---|---|---|---|---|
+| Postojeći raspored | 376 | 0 | 4083 | 3324 | 273 | 228 | 146 | 88 | 24 |
+| Seme 1 | 376 | 0 | 2741 | 2550 | 24 | 12 | 70 | 70 | 15 |
+| Seme 2 | 376 | 0 | 2700 | 2532 | 15 | 12 | 70 | 56 | 15 |
+| Seme 3 | 376 | 0 | 2712 | 2520 | 48 | 12 | 42 | 66 | 24 |
+| Seme 4 | 376 | 0 | 2706 | 2508 | 54 | 4 | 51 | 74 | 15 |
+| Seme 5 | 376 | 0 | 2705 | 2490 | 42 | 24 | 49 | 82 | 18 |
+| Seme 6 | 376 | 0 | 2663 | 2478 | 18 | 4 | 70 | 78 | 15 |
+| Seme 7 | 376 | 0 | 2691 | 2508 | 24 | 20 | 56 | 68 | 15 |
+| Seme 8 | 376 | 0 | 2706 | 2514 | 33 | 0 | 60 | 84 | 15 |
+| Seme 9 | 376 | 0 | 2741 | 2544 | 39 | 16 | 75 | 52 | 15 |
+| Seme 10 | 376 | 0 | 2720 | 2544 | 24 | 16 | 53 | 68 | 15 |
+
+Broj jedinica koje pravilo broji:
+
+| Pravilo | Težina | Jedinica u postojećem | Jedinica u generisanom, prosek | Najmanje – najviše |
+|---|---|---|---|---|
+| Nastavni dani | 6 | 554 | 420 | 413 – 425 |
+| Pauze grupa | 3 | 91 | 11 | 5 – 18 |
+| Pauze nastavnika | 4 | 57 | 3 | 0 – 6 |
+| Vežbe pre predavanja | 1 | 146 | 60 | 42 – 75 |
+| Dnevna granica | 2 | 44 | 35 | 26 – 42 |
+| Van termina „želi” | 1–5 | 8 | 5 | 5 – 8 |
+
+Ocena po vremenskom ograničenju, pet semena za svako:
+
+| Ograničenje | Najbolja | Medijana | Najgora |
+|---|---|---|---|
+| 10 s | 2804 | 2880 | 2925 |
+| 15 s | 2763 | 2823 | 2859 |
+| 30 s | 2723 | 2752 | 2803 |
+| 60 s | 2700 | 2706 | 2741 |
+| 120 s | 2622 | 2659 | 2663 |
+| 240 s | 2607 | 2619 | 2632 |
+
+Sva pokretanja, i najkraća, raspoređuju svih 376 časova bez tvrdog prekršaja.
+
+Odluke:
+
+1. Ispravan: jeste. Svako od deset pokretanja raspoređuje sve časove bez tvrdog prekršaja u podrazumevanom vremenu.
+2. Dobar kao ručni: jeste. Ocena je od 2663 do 2741 prema 4083 postojećeg rasporeda, i bolja je po svakom pravilu.
+3. Stabilan: jeste. Raspon ocena je 78, oko 3 % ocene.
+4. Podrazumevano vremensko ograničenje ostaje 60 sekundi. Dvostruko vreme popravlja ocenu za manje od 2 %, a četvorostruko za oko 3 %.
+5. Više pretraga sa različitim semenom se ne uvodi. Najbolje od deset pokretanja po 60 sekundi (2663) nije bolje od jednog pokretanja od 120 sekundi.
+6. Čist Python je dovoljno brz. Posle 10 sekundi raspored je ispravan i bolji od postojećeg, a dalje vreme donosi sve manje.
+
+Težine nisu menjane. Šta generator plaća za bolju ocenu, na pokretanju sa semenom 6:
+
+- nijedan čas nije na mestu iz postojećeg rasporeda, a 13 ih je u istoj učionici;
+- časova koji se završavaju posle 18:15 je 83, a u postojećem rasporedu 55. Časova koji počinju u 9:15 je 31, a u postojećem 79;
+- parova nastavnika i dana sa nastavom je 180 prema 252, a parova grupe i dana 232 prema 302.
+
+Generator, dakle, smanjuje broj nastavnih dana i pauze tako što nastavu pomera ka večeri, jer nijedno pravilo ne razlikuje jutarnji termin od večernjeg. Da li je to prihvatljivo i da li treba pravilo za kasne termine, odlučuje se pregledom generisanog rasporeda (#125).
+
+Pitanja o prevođenju prioriteta u težinu, normalizaciji kazne po opterećenju i koeficijentu pravila „tesno” (#94) ostaju otvorena dok dostupnost ne bude uneta za više nastavnika: želje jednog nastavnika nose 15 do 24 od oko 2700 poena, pa se na njima ništa ne vidi.
+
 ## 9. Otvorena pitanja
 
 | Pitanje | Trenutno stanje |
