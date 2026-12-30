@@ -60,7 +60,7 @@ export function VersionActions({
           {s.delete}
         </button>
       )}
-      {!started && <Link to={`/generisanje?${VERSION_PARAM}=${version.id}`}>{t.generate}</Link>}
+      <Link to={`/generisanje?${VERSION_PARAM}=${version.id}`}>{t.generate}</Link>
 
       {action === "rename" && (
         <FormDialog

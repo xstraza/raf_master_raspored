@@ -39,10 +39,11 @@ def infeasible_message(teachers: list[str]) -> str:
     "/semesters/{semester_id}/generation-runs", response_model=GenerationRunOut, status_code=status.HTTP_201_CREATED
 )
 def request_generation(semester_id: int, data: GenerationRunIn, session: Session = Depends(get_session)):
-    """Stavlja pokretanje u red. Radnik ih izvršava jedno po jedno, najstarije prvo."""
+    """Stavlja pokretanje u red. Radnik ih izvršava jedno po jedno, najstarije prvo.
+
+    Generiše se i za pokrenut semestar: ishod je nacrt, a konačna verzija pokrenutog semestra se ne menja.
+    """
     semester = get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
-    if semester.started:
-        raise Conflict("Semestar je pokrenut, pa se za njega više ne generiše raspored.")
     classes = count(session, ClassSession, ClassSession.allocation.has(Allocation.semester_id == semester_id))
     if classes == 0:
         raise Conflict("Semestar nema časove koje bi generator rasporedio.")

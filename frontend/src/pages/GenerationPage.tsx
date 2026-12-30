@@ -64,9 +64,9 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
     }
   }
 
-  if (started) return <p className="message warning">{t.started}</p>;
   return (
     <form className="generation-form" onSubmit={start}>
+      {started && <p className="message warning">{t.started}</p>}
       <div className="filters">
         <Field label={t.base}>
           <select value={base === null ? "" : String(base.id)} onChange={(event) => setChosenBase(event.target.value)}>

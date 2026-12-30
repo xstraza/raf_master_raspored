@@ -120,16 +120,23 @@ def test_request_for_unknown_semester_is_not_found(client):
     assert client.post("/api/semesters/999999/generation-runs", json={}).status_code == 404
 
 
-def test_request_for_a_started_semester_is_refused(client, session, semester):
+def test_started_semester_still_gets_a_draft_that_cannot_become_final(client, session, semester):
     start = client.post(
         f"/api/semesters/{semester.id}/start", json={"start_date": "2026-10-05", "end_date": "2027-01-15"}
     )
     assert start.status_code == 200, start.text
+    (final,) = versions(session)
 
-    response = request(client, semester)
+    run_id = queued(client, semester, base_version_id=final.id)
+    worker.process_next(session, fake.solve)
 
-    assert response.status_code == 409
-    assert response.json()["detail"] == "Semestar je pokrenut, pa se za njega više ne generiše raspored."
+    run = run_of(session, run_id)
+    assert run.status is GenerationStatus.DONE, run.error_message
+    final, draft = versions(session)
+    assert (final.status, draft.status) == (ScheduleStatus.FINAL, ScheduleStatus.DRAFT)
+    refused = client.patch(f"/api/schedule-versions/{draft.id}", json={"status": "final"})
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Semestar je pokrenut, pa se konačna verzija ne menja."
 
 
 def test_request_for_a_semester_without_classes_is_refused(client, session, semester):
