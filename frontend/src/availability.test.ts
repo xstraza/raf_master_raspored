@@ -167,6 +167,7 @@ describe("windowScore", () => {
   const evaluation = {
     score: 5,
     hard_violations: 3,
+    rules: [],
     violations: [
       violation("unavailable", 1, true, 0),
       violation("avoid", 1, false, 3),

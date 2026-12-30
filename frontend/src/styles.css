@@ -1803,3 +1803,30 @@ table.generation-rules {
   margin: 0.25rem 0;
   font-size: 0.9rem;
 }
+
+/* Ocena verzije na stranici „Raspored”. */
+.version-score {
+  margin: 0.25rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.version-score summary {
+  cursor: pointer;
+}
+
+.version-score summary.broken,
+.version-score tr.hard td {
+  color: var(--danger);
+}
+
+.version-score .hint {
+  margin: 0.25rem 0;
+  font-size: 0.85rem;
+}
+
+.version-score table {
+  width: auto;
+  margin: 0.25rem 0;
+  color: var(--text);
+}

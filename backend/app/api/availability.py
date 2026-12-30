@@ -16,6 +16,7 @@ from app.api.schemas import (
     AvailabilityOverviewOut,
     ConstraintOut,
     EvaluationOut,
+    RuleScoreOut,
     TeacherScoreOut,
     ViolationOut,
     TeacherAvailabilityOut,
@@ -260,6 +261,7 @@ def get_evaluation(version_id: int, session: Session = Depends(get_session)):
     return EvaluationOut(
         score=evaluation.score,
         hard_violations=evaluation.hard_violations,
+        rules=[RuleScoreOut.model_validate(rule) for rule in evaluation.by_rule()],
         violations=[ViolationOut.model_validate(violation) for violation in evaluation.violations],
         teachers=sorted(teachers.values(), key=lambda own: own.teacher_id),
     )

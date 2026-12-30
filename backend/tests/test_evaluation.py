@@ -46,7 +46,13 @@ def found(client, version: ScheduleVersion) -> list[tuple]:
 
 
 def test_schedule_without_constraints_has_no_violations(client, version):
-    assert evaluation(client, version) == {"score": 0, "hard_violations": 0, "violations": [], "teachers": []}
+    assert evaluation(client, version) == {
+        "score": 0,
+        "hard_violations": 0,
+        "rules": [],
+        "violations": [],
+        "teachers": [],
+    }
 
 
 def test_class_in_an_unavailable_cell_is_a_hard_violation_without_penalty(client, session, winter, version):
@@ -185,6 +191,27 @@ def test_two_classes_moved_into_one_room_and_slot_break_the_basic_rules(client, 
     violation = result["violations"][0]
     assert (violation["constraint_id"], violation["placement_id"]) == (None, first.id)
     assert violation["reason"] == "Nastavnik ima drugi čas u istom terminu."
+
+
+def test_score_is_broken_down_by_rule_with_hard_rules_first(client, session, winter, version):
+    # Dva časa utorkom se preklapaju, a ponedeljak je Petroviću „radije ne”.
+    first, second = session.scalars(
+        select(Placement).where(Placement.schedule_version_id == version.id, Placement.day == 1).order_by(Placement.start_slot)
+    ).all()
+    second.start_slot = first.start_slot + 1
+    session.flush()
+    enter(client, winter, teacher(session, "Petrović"), avoid=MONDAY, avoid_priority=2)
+
+    result = evaluation(client, version)
+
+    penalty = 3 * penalty_per_slot(2)
+    assert result["rules"] == [
+        {"kind": "room_overlap", "is_hard": True, "violations": 2, "units": 2, "penalty": 0},
+        {"kind": "teacher_overlap", "is_hard": True, "violations": 2, "units": 2, "penalty": 0},
+        {"kind": "avoid", "is_hard": False, "violations": 1, "units": 3, "penalty": penalty},
+    ]
+    assert result["score"] == sum(rule["penalty"] for rule in result["rules"]) == penalty
+    assert result["hard_violations"] == sum(rule["violations"] for rule in result["rules"] if rule["is_hard"]) == 4
 
 
 def test_class_moved_to_a_room_of_another_type_breaks_the_room_type_rule(client, session, version):

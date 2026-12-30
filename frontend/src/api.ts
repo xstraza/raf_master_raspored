@@ -253,6 +253,8 @@ export type WindowKind = "unavailable" | "avoid" | "prefer";
 export type Evaluation = {
   score: number;
   hard_violations: number;
+  /** Ocena po vrsti prekršaja: prvo tvrdi, pa meki od najveće kazne. Vrste bez prekršaja nisu navedene. */
+  rules: { kind: string; is_hard: boolean; violations: number; units: number; penalty: number }[];
   violations: {
     /** Primerak iz kataloga. Osnovna pravila ga nemaju. */
     constraint_id: number | null;

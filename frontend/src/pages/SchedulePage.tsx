@@ -37,6 +37,7 @@ import { EVENT_ANCHOR, EventPopover, eventTime } from "./Events";
 import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice } from "./Pending";
 import { SemesterBar } from "./SemesterBar";
 import { selectedVersion, VERSION_PARAM, versionLabel } from "../versions";
+import { VersionScore } from "./VersionScore";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
 
@@ -1123,6 +1124,7 @@ export default function SchedulePage() {
             placements.filter((placement) => matches(placement, filter)).length,
           )}
         </p>
+        {evaluation.data && <VersionScore evaluation={evaluation.data} />}
         <p className="message">
           {day === null
             ? s.schedule.week.hint
@@ -1227,6 +1229,7 @@ export default function SchedulePage() {
         )}
       </div>
       <p className="count">{summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
+      {evaluation.data && <VersionScore evaluation={evaluation.data} />}
       {allScore && teacherScore && anyWindows && (
         <p className="count">
           {s.schedule.availability.score(allScore.score, allScore.hard_violations)}

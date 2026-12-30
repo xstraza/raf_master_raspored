@@ -11,7 +11,6 @@ import signal
 import sys
 import threading
 import time
-from collections import Counter
 from collections.abc import Callable
 from zoneinfo import ZoneInfo
 
@@ -181,11 +180,7 @@ def data_changed(snapshot: Problem, fresh: Problem, solution: Solution) -> bool:
 
 def result_of(solution: Solution, unplaced: list[dict], evaluation: Evaluation) -> dict:
     """Ishod kakav se čuva uz pokretanje. Ocena je ona u trenutku upisa verzije."""
-    penalties: Counter[str] = Counter()
-    units: Counter[str] = Counter()
-    for violation in evaluation.violations:
-        penalties[violation.kind] += violation.penalty
-        units[violation.kind] += violation.slots
+    rules = sorted(evaluation.by_rule(), key=lambda rule: rule.kind)
     return {
         "outcome": solution.status.value,
         "placed": len(solution.placements),
@@ -193,7 +188,7 @@ def result_of(solution: Solution, unplaced: list[dict], evaluation: Evaluation) 
         "score": evaluation.score,
         "hard_violations": evaluation.hard_violations,
         # Po vrsti prekršaja: zbir kazne i broj jedinica koje pravilo broji.
-        "rules": {kind: {"penalty": penalties[kind], "units": units[kind]} for kind in sorted(penalties)},
+        "rules": {rule.kind: {"penalty": rule.penalty, "units": rule.units} for rule in rules},
     }
 
 
