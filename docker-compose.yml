@@ -30,6 +30,19 @@ services:
       db:
         condition: service_healthy
 
+  # Radnik za generisanje. Ne učitava kod ponovo pri izmeni, da ne bi prekinuo generisanje koje traje:
+  # posle izmene koda se pokreće ponovo sa `docker compose restart worker`.
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://raspored:raspored@db:5432/raspored
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+
   frontend:
     build: ./frontend
     environment:

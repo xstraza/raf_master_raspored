@@ -14,5 +14,8 @@ class Settings(BaseSettings):
     schedule_rate_limit: int = 120
     rate_limit_window_seconds: int = 60
 
+    # Najviše pokretanja generisanja koja u isto vreme čekaju na radnika.
+    generation_queue_limit: int = 20
+
 
 settings = Settings()
