@@ -188,6 +188,8 @@ Vremenski prozori učionica i grupa:
 ### 4.6 Verzije rasporeda i ručna dorada
 
 - Semestar može da ima više verzija rasporeda. Jedna može da bude označena kao konačna.
+- Verzija može da se preimenuje, kopira i obriše. Kopija je nov nacrt sa istim smeštajima i zaključavanjima. Briše se samo nacrt.
+- Kad se nacrt označi kao konačan, dosadašnja konačna verzija se vraća u nacrt. Konačna verzija može i da se vrati u nacrt, pa semestar ostaje bez konačne verzije. Dok je semestar pokrenut, konačna verzija se ne menja.
 - Na stranici „Raspored” se bira verzija koja se prikazuje. Bez izbora je to konačna verzija, a kad konačne nema, najnoviji nacrt. Izbor je u adresi, pa se prikaz određene verzije deli kao veza. Po datumima se prikazuje samo konačna verzija.
 - Raspored se pregleda po grupi, nastavniku i učionici.
 - Zbirni prikaz (prikaz „Sve”) pokazuje ceo raspored u tri nivoa:

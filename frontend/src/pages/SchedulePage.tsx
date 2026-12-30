@@ -37,6 +37,7 @@ import { EVENT_ANCHOR, EventPopover, eventTime } from "./Events";
 import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice } from "./Pending";
 import { SemesterBar } from "./SemesterBar";
 import { selectedVersion, VERSION_PARAM, versionLabel } from "../versions";
+import { VersionActions } from "./VersionActions";
 import { VersionScore } from "./VersionScore";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
@@ -878,27 +879,41 @@ export default function SchedulePage() {
     }
     setParams(next);
   };
-  // Izbor verzije se nudi tek kad ima između čega da se bira.
-  const versionPicker = week === null && versions.data && versions.data.length > 1 && (
-    <Field label={s.schedule.versions.field}>
-      <select
-        value={schedule.data.version.id}
-        onChange={(event) => {
-          const next = new URLSearchParams(params);
-          next.set(VERSION_PARAM, event.target.value);
-          setLastMove(null);
-          setMoveError(null);
-          setMoveWarning(null);
-          setParams(next);
+  /** Prikazuje drugu verziju. Ništa znači da izbor nije u adresi, pa se prikazuje konačna ili najnoviji nacrt. */
+  const showVersion = (versionId: string | null) => {
+    const next = new URLSearchParams(params);
+    if (versionId === null) next.delete(VERSION_PARAM);
+    else next.set(VERSION_PARAM, versionId);
+    setLastMove(null);
+    setMoveError(null);
+    setMoveWarning(null);
+    setParams(next);
+  };
+  const shownVersion = versions.data?.find((version) => version.id === schedule.data?.version?.id) ?? null;
+  // Verzija se bira i menja u tipskoj nedelji. Po datumima se gleda samo konačna.
+  const versionPicker = week === null && versions.data && shownVersion && (
+    <>
+      <Field label={s.schedule.versions.field}>
+        <select value={shownVersion.id} onChange={(event) => showVersion(event.target.value)}>
+          {versions.data.map((version) => (
+            <option key={version.id} value={version.id}>
+              {versionLabel(version)}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <VersionActions
+        key={shownVersion.id}
+        version={shownVersion}
+        finalVersion={versions.data.find((version) => version.status === "final" && version.id !== shownVersion.id) ?? null}
+        started={semester.start_date !== null}
+        onChanged={(show) => {
+          showVersion(show === null ? null : String(show));
+          versions.reload();
+          schedule.reload();
         }}
-      >
-        {versions.data.map((version) => (
-          <option key={version.id} value={version.id}>
-            {versionLabel(version)}
-          </option>
-        ))}
-      </select>
-    </Field>
+      />
+    </>
   );
   const weekPicker = semester.start_date && semester.end_date && (
     <Field label={s.schedule.weeks.field}>
