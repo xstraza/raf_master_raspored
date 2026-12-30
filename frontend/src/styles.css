@@ -1830,3 +1830,11 @@ table.generation-rules {
   margin: 0.25rem 0;
   color: var(--text);
 }
+
+/* Radnje nad izabranom verzijom, u redu sa izborom verzije. */
+.version-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-self: flex-end;
+}

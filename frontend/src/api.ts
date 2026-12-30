@@ -391,6 +391,11 @@ export const api = {
   /** Bez nedelje vraća tipsku nedelju. Nedelja je ponedeljak, a traži se samo za pokrenut semestar. */
   schedule: (semesterId: number, week: string | null = null, versionId: number | null = null) =>
     get<Schedule>(`/api/semesters/${semesterId}/schedule`, { week, version_id: versionId }),
+  updateScheduleVersion: (versionId: number, change: { name?: string; status?: "draft" | "final" }) =>
+    patch<ScheduleVersion>(`/api/schedule-versions/${versionId}`, change),
+  copyScheduleVersion: (versionId: number, name: string) =>
+    post<ScheduleVersion>(`/api/schedule-versions/${versionId}/copy`, { name }),
+  deleteScheduleVersion: (versionId: number) => send<void>("DELETE", `/api/schedule-versions/${versionId}`),
   /** Konačna verzija je prva, a zatim najnovije. */
   scheduleVersions: (semesterId: number) => get<ScheduleVersion[]>(`/api/semesters/${semesterId}/schedule-versions`),
   generationRuns: (semesterId: number) => get<GenerationRuns>(`/api/semesters/${semesterId}/generation-runs`),

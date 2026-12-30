@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api import availability, change_logs, courses, events, generation, non_teaching, occurrence_changes, placement_changes, placements, rooms, rules, semesters, student_groups, study_programs, teachers
+from app.api import availability, change_logs, courses, events, generation, non_teaching, occurrence_changes, placement_changes, placements, rooms, rules, schedule_versions, semesters, student_groups, study_programs, teachers
 
 router = APIRouter(prefix="/api")
 router.include_router(teachers.router)
@@ -18,3 +18,4 @@ router.include_router(availability.router)
 router.include_router(rules.router)
 router.include_router(change_logs.router)
 router.include_router(generation.router)
+router.include_router(schedule_versions.router)

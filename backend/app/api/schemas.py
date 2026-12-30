@@ -645,3 +645,19 @@ class GenerationRunsOut(BaseModel):
     # Vreme servera, da proteklo vreme ne zavisi od sata korisnika.
     now: datetime.datetime
     runs: list[GenerationRunOut]
+
+
+class ScheduleVersionPatch(BaseModel):
+    """Izmena verzije: novi naziv, novo stanje ili oba. Šalje se samo ono što se menja."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)] | None = None
+    status: ScheduleStatus | None = None
+
+
+class ScheduleVersionCopy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Bez naziva kopija nosi naziv izvorne verzije sa dodatkom „(kopija)”.
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)] | None = None
