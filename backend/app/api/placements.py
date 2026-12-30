@@ -1,18 +1,19 @@
-"""Ručno pomeranje časa u drugi termin i učionicu iste verzije rasporeda, i zaključavanje smeštaja."""
+"""Ručno smeštanje i pomeranje časa u verziji rasporeda, neraspoređeni časovi i zaključavanje smeštaja."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import audit
-from app.api.errors import Conflict, get_or_404
-from app.api.schemas import PlacementLock, PlacementMove, PlacementOut
+from app.api.errors import Conflict, count, get_or_404
+from app.api.schemas import PlacementCreate, PlacementLock, PlacementMove, PlacementOut, UnplacedOut
 from app.dated import Occurrence
 from app.db import get_session
 from app.models import (
     Allocation,
     ClassSession,
     Course,
+    GenerationRun,
     Placement,
     Room,
     ScheduleStatus,
@@ -57,9 +58,63 @@ def placement_out(placement: Placement, occurrence: Occurrence | None = None) ->
     )
 
 
-def find_overlap(session: Session, placement: Placement, day: int, start_slot: int, room_id: int) -> Placement | None:
-    """Drugi čas iste verzije koji bi u novom terminu delio nastavnika, grupu ili učionicu sa ovim."""
-    moved = placement.class_session
+# Sve što spisak neraspoređenih časova prikazuje za jedan čas.
+CLASS_DETAILS = (
+    selectinload(ClassSession.teacher),
+    selectinload(ClassSession.student_groups).selectinload(StudentGroup.study_program),
+    selectinload(ClassSession.allocation).selectinload(Allocation.course).selectinload(Course.study_programs),
+)
+
+
+def unplaced_condition(version: ScheduleVersion):
+    """Časovi semestra verzije koji u njoj nemaju smeštaj."""
+    placed = select(Placement.class_session_id).where(Placement.schedule_version_id == version.id)
+    return ClassSession.allocation.has(Allocation.semester_id == version.semester_id), ClassSession.id.not_in(placed)
+
+
+def unplaced_count(session: Session, version: ScheduleVersion) -> int:
+    return count(session, ClassSession, *unplaced_condition(version))
+
+
+def unplaced_of(session: Session, version: ScheduleVersion | None) -> list[UnplacedOut]:
+    """Neraspoređeni časovi verzije, sa razlogom ako ju je napravio generator."""
+    if version is None:
+        return []
+    class_sessions = session.scalars(
+        select(ClassSession).where(*unplaced_condition(version)).options(*CLASS_DETAILS).order_by(ClassSession.id)
+    ).all()
+    if not class_sessions:
+        return []
+    results = session.scalars(select(GenerationRun.result).where(GenerationRun.schedule_version_id == version.id))
+    reasons = {
+        item["class_session_id"]: item["reason"] for result in results if result for item in result.get("unplaced", [])
+    }
+    rows = [
+        UnplacedOut(
+            class_session_id=class_session.id,
+            duration_slots=class_session.duration_slots,
+            class_type=class_session.allocation.class_type,
+            course=class_session.allocation.course,
+            teacher=class_session.teacher,
+            student_groups=sorted(class_session.student_groups, key=lambda group: group.name),
+            required_room_type=class_session.required_room_type,
+            reason=reasons.get(class_session.id),
+        )
+        for class_session in class_sessions
+    ]
+    return sorted(rows, key=lambda row: (row.course.name, row.class_type.value, row.class_session_id))
+
+
+def find_overlap(
+    session: Session,
+    version_id: int,
+    moved: ClassSession,
+    day: int,
+    start_slot: int,
+    room_id: int,
+    own_id: int | None = None,
+) -> Placement | None:
+    """Drugi čas iste verzije koji bi u datom terminu delio nastavnika, grupu ili učionicu sa ovim."""
     end_slot = start_slot + moved.duration_slots
     shares_group = ClassSession.id.in_(
         select(class_session_student_groups.c.class_session_id).where(
@@ -70,8 +125,8 @@ def find_overlap(session: Session, placement: Placement, day: int, start_slot: i
         select(Placement)
         .join(Placement.class_session)
         .where(
-            Placement.schedule_version_id == placement.schedule_version_id,
-            Placement.id != placement.id,
+            Placement.schedule_version_id == version_id,
+            *(() if own_id is None else (Placement.id != own_id,)),
             Placement.day == day,
             Placement.start_slot < end_slot,
             Placement.start_slot + ClassSession.duration_slots > start_slot,
@@ -106,7 +161,7 @@ def move_placement(placement_id: int, data: PlacementMove, session: Session = De
         raise HTTPException(status_code=422, detail="Učionica ne postoji.")
     room_id = room.id
 
-    overlap = find_overlap(session, placement, data.day, data.start_slot, room_id)
+    overlap = find_overlap(session, version.id, placement.class_session, data.day, data.start_slot, room_id, placement.id)
     if overlap is not None:
         name = overlap.class_session.allocation.course.name
         raise Conflict(f"Termin je zauzet. Preklapa se sa časom „{name}”.")
@@ -134,5 +189,48 @@ def lock_placement(placement_id: int, data: PlacementLock, session: Session = De
         subject = audit.class_name(placement.class_session)
         where = {"day": placement.day, "start_slot": placement.start_slot, "room_id": placement.room_id}
         audit.record(session, "placement", placement.id, "lock" if data.locked else "unlock", where, subject=subject, semester=semester)
+    session.commit()
+    return placement_out(placement)
+
+
+@router.post(
+    "/schedule-versions/{version_id}/placements", response_model=PlacementOut, status_code=status.HTTP_201_CREATED
+)
+def place_class(version_id: int, data: PlacementCreate, session: Session = Depends(get_session)):
+    """Smešta čas koji u verziji nije raspoređen. Važe ista pravila kao za pomeranje: zauzet termin se odbija."""
+    get_or_404(session, ScheduleVersion, version_id, "Verzija rasporeda ne postoji.")
+    # Zaključava verziju, da dva istovremena smeštanja ne bi zauzela isti termin.
+    version = session.get(ScheduleVersion, version_id, with_for_update=True)
+    semester = version.semester
+    if semester.started and version.status is ScheduleStatus.FINAL:
+        raise Conflict("Semestar je pokrenut, pa se tipska nedelja više ne menja.")
+
+    class_session = session.scalars(
+        select(ClassSession).where(ClassSession.id == data.class_session_id).options(*CLASS_DETAILS)
+    ).first()
+    if class_session is None or class_session.allocation.semester_id != semester.id:
+        raise HTTPException(status_code=422, detail="Čas ne postoji u ovom semestru.")
+    if count(session, Placement, Placement.schedule_version_id == version.id, Placement.class_session_id == class_session.id):
+        raise Conflict("Čas je već raspoređen u ovoj verziji.")
+    if data.day not in semester.days:
+        raise HTTPException(status_code=422, detail="Dan nije radni dan semestra.")
+    if data.start_slot + class_session.duration_slots > semester.slots_per_day:
+        raise HTTPException(status_code=422, detail="Čas ne staje u dan od izabranog slota.")
+    room = session.get(Room, data.room_id)
+    if room is None:
+        raise HTTPException(status_code=422, detail="Učionica ne postoji.")
+
+    overlap = find_overlap(session, version.id, class_session, data.day, data.start_slot, room.id)
+    if overlap is not None:
+        name = overlap.class_session.allocation.course.name
+        raise Conflict(f"Termin je zauzet. Preklapa se sa časom „{name}”.")
+
+    placement = Placement(
+        schedule_version_id=version.id, class_session=class_session, room=room, day=data.day, start_slot=data.start_slot
+    )
+    session.add(placement)
+    session.flush()
+    where = {"to": {"day": data.day, "start_slot": data.start_slot, "room_id": room.id}}
+    audit.record(session, "placement", placement.id, "place", where, subject=audit.class_name(class_session), semester=semester)
     session.commit()
     return placement_out(placement)

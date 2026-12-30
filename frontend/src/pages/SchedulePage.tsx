@@ -24,7 +24,17 @@ import {
   weekEventsLink,
   type EventDraft,
 } from "../events";
-import { blocker, busySlots, conflictsOf, dropAt, waiting, type Drop, type Target } from "../scheduleRules";
+import {
+  blocker,
+  busySlots,
+  conflictsOf,
+  dropAt,
+  isUnplaced,
+  unplacedAsPlacement,
+  waiting,
+  type Drop,
+  type Target,
+} from "../scheduleRules";
 import { Combobox, Field, FormDialog } from "../components";
 import { s } from "../strings";
 import { clock, slotLabel, slotMinute } from "../time";
@@ -38,6 +48,7 @@ import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice
 import { SemesterBar } from "./SemesterBar";
 import { selectedVersion, VERSION_PARAM, versionLabel } from "../versions";
 import { VersionActions } from "./VersionActions";
+import { UnplacedList } from "./UnplacedList";
 import { VersionScore } from "./VersionScore";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
@@ -367,7 +378,10 @@ function Grid({
   /** Ishod ispuštanja. Dan van semestra ne prima ni nadoknadu, a učionicu zauzimaju i događaji. */
   function judge(placement: Placement, target: Target, busy: Map<number, Set<number>>): Drop {
     if (isOutside(schedule, target.day)) return { kind: "invalid" };
-    return dropAt(placement, target, busy, [...placements, ...blockers], rooms, schedule.slots_per_day);
+    const wanted = isUnplaced(placement)
+      ? (schedule.unplaced.find((item) => item.class_session_id === placement.class_session_id)?.required_room_type ?? null)
+      : null;
+    return dropAt(placement, target, busy, [...placements, ...blockers], rooms, schedule.slots_per_day, wanted);
   }
 
   /** `fromTray` je otkazan termin iz trake: nema svoje mesto u mreži, pa se hvata za početak. */
@@ -506,18 +520,24 @@ function Grid({
     <>
       {tray.length > 0 && onMove && (
         <div className="tray">
-          <span>{s.schedule.makeup.tray}</span>
+          <span>{tray.some(isUnplaced) ? s.schedule.unplaced.tray : s.schedule.makeup.tray}</span>
           {tray.map((item) => (
             <div
               key={item.id}
               className={`tray-item${drag?.placement.id === item.id ? " dragged" : ""}`}
               onPointerDown={(event) => grab(event, item, true)}
             >
-              {s.schedule.makeup.trayItem(
-                item.course.name,
-                s.allocations.classTypes[item.class_type],
-                formatDay(item.original_date!),
-              )}
+              {isUnplaced(item)
+                ? s.schedule.unplaced.trayItem(
+                    item.course.name,
+                    s.allocations.classTypes[item.class_type],
+                    item.teacher.last_name,
+                  )
+                : s.schedule.makeup.trayItem(
+                    item.course.name,
+                    s.allocations.classTypes[item.class_type],
+                    formatDay(item.original_date!),
+                  )}
             </div>
           ))}
         </div>
@@ -759,6 +779,17 @@ export default function SchedulePage() {
     warning: string | null = null,
   ): Promise<string | null> {
     if (week !== null) return moveInWeek(placement, target, room, warning);
+    if (isUnplaced(placement)) {
+      // Neraspoređen čas dobija smeštaj. Spisak i mreža se čitaju ponovo.
+      try {
+        await api.placeClass(schedule.data!.version!.id, placement.class_session_id, target.day, target.slot, room.id);
+        setMoves((previous) => previous + 1);
+        schedule.reload();
+        return null;
+      } catch (error) {
+        return error instanceof ApiError && error.message ? error.message : s.schedule.unplaced.placeError;
+      }
+    }
     setMoved((previous) => ({
       ...previous,
       [placement.id]: { ...placement, day: target.day, start_slot: target.slot, room },
@@ -813,7 +844,8 @@ export default function SchedulePage() {
     const error = await move(roomChoice.placement, roomChoice.target, { id: room.id, name: room.name });
     // Dijalog ostaje otvoren i prikazuje razlog.
     if (error) throw new ApiError(409, error, false);
-    remember(roomChoice.placement);
+    // Smeštanje neraspoređenog časa nije pomeranje, pa nema šta da se poništi.
+    if (!isUnplaced(roomChoice.placement)) remember(roomChoice.placement);
     setRoomChoice(null);
   }
 
@@ -1181,6 +1213,7 @@ export default function SchedulePage() {
           )}
         </p>
         {evaluation.data && <VersionScore evaluation={evaluation.data} />}
+        {week === null && <UnplacedList unplaced={schedule.data.unplaced} />}
         <p className="message">
           {day === null
             ? s.schedule.week.hint
@@ -1246,7 +1279,13 @@ export default function SchedulePage() {
 
   const mode: Mode = view;
   // Učionica u kojoj je samo događaj nema časove, ali se i ona bira.
-  const choices = mode === "ucionica" ? roomOptions([...placements, ...schedule.data.events]) : options(placements, mode);
+  // Neraspoređeni časovi tipske nedelje, kao časovi koji se prevlače iz trake.
+  const unplaced = week === null ? schedule.data.unplaced.map(unplacedAsPlacement) : [];
+  // Grupa ili nastavnik čiji su svi časovi neraspoređeni i dalje može da se izabere.
+  const choices =
+    mode === "ucionica"
+      ? roomOptions([...placements, ...schedule.data.events])
+      : options([...placements, ...unplaced], mode);
   // U prikazu po učionici se ne pomera: tamo bi se pomeranje svodilo na promenu učionice.
   const movable = canMove && mode !== "ucionica";
   const requested = Number(params.get("id"));
@@ -1286,6 +1325,7 @@ export default function SchedulePage() {
       </div>
       <p className="count">{summary(schedule.data.version.name, semesterLabel(semester), shown.length)}</p>
       {evaluation.data && <VersionScore evaluation={evaluation.data} />}
+      {week === null && <UnplacedList unplaced={schedule.data.unplaced} />}
       {allScore && teacherScore && anyWindows && (
         <p className="count">
           {s.schedule.availability.score(allScore.score, allScore.hard_violations)}
@@ -1324,8 +1364,7 @@ export default function SchedulePage() {
         onCancel={cancelOrRemove}
         onLock={week === null && editable ? toggleLock : undefined}
         blockers={blockers}
-        tray={schedule.data.pending
-          .map(waiting)
+        tray={(week === null ? (editable ? unplaced : []) : schedule.data.pending.map(waiting))
           .filter((item) => subjects(item, mode).some((option) => option.id === selectedId))}
         onMove={movable ? moveAndRemember : undefined}
         onEventMove={moveEvent}
@@ -1345,7 +1384,11 @@ export default function SchedulePage() {
       )}
       {roomChoice && (
         <FormDialog title={s.schedule.chooseRoom} onSave={moveToChosenRoom} onClose={() => setRoomChoice(null)}>
-          <p className="wide">{s.schedule.roomTaken(roomChoice.placement.course.name, roomChoice.placement.room.name)}</p>
+          <p className="wide">
+            {isUnplaced(roomChoice.placement)
+              ? s.schedule.unplaced.chooseRoom(roomChoice.placement.course.name)
+              : s.schedule.roomTaken(roomChoice.placement.course.name, roomChoice.placement.room.name)}
+          </p>
           <div className="wide">
             <Field label={s.schedule.room}>
               <select value={chosenRoom} onChange={(event) => setChosenRoom(Number(event.target.value))}>

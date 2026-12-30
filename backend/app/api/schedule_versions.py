@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app import audit
 from app.api.errors import Conflict, count, get_or_404
 from app.api.occupancy import final_version
+from app.api.placements import unplaced_count
 from app.api.schemas import ScheduleVersionCopy, ScheduleVersionPatch, ScheduleVersionRow
 from app.constraints.evaluator import evaluate
 from app.db import get_session
@@ -46,6 +47,9 @@ def make_final(session: Session, version: ScheduleVersion) -> None:
     hard = evaluate(session, version).hard_violations
     if hard:
         raise Conflict(f"Verzija ima prekršena tvrda ograničenja ({hard}), pa ne može da bude konačna.")
+    unplaced = unplaced_count(session, version)
+    if unplaced:
+        raise Conflict(f"Verzija ima neraspoređene časove ({unplaced}), pa ne može da bude konačna.")
     current = final_version(session, version.semester_id)
     if current is not None:
         current.status = ScheduleStatus.DRAFT

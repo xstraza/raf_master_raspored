@@ -17,7 +17,7 @@ from app.api.occupancy import (
 )
 from app.api.occurrence_changes import change_out
 from app.api.placement_changes import move_out
-from app.api.placements import placement_out
+from app.api.placements import placement_out, unplaced_of
 from app.api.schemas import AllocationOut, ScheduleOut, ScheduleVersionRow, SemesterOut, SemesterStart, WeekDayOut, WeekOut
 from app.config import settings
 from app.dated import in_semester, non_teaching_label, week_start
@@ -150,7 +150,9 @@ def get_schedule(
         version=version,
     )
     if week is None:
-        return ScheduleOut(**grid, placements=[placement_out(p) for p in placements])
+        return ScheduleOut(
+            **grid, placements=[placement_out(p) for p in placements], unplaced=unplaced_of(session, version)
+        )
 
     monday = week_start(week)
     dated = calendar(session, semester)

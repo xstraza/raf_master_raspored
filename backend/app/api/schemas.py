@@ -151,6 +151,32 @@ class PlacementOut(ApiModel):
     locked: bool = False
 
 
+class UnplacedOut(ApiModel):
+    """Čas semestra koji u verziji nema smeštaj."""
+
+    class_session_id: int
+    duration_slots: int
+    class_type: ClassType
+    course: CourseRef
+    teacher: TeacherRef
+    student_groups: list[PlacementGroup]
+    # Tip učionice koji čas traži. Učionice tog tipa se nude prve.
+    required_room_type: str | None
+    # Šta je sprečilo generator da ga smesti. Prazno kad verziju nije napravio generator.
+    reason: str | None
+
+
+class PlacementCreate(BaseModel):
+    """Smeštaj časa koji u verziji još nije raspoređen."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    class_session_id: int
+    day: Annotated[int, Field(ge=0, le=6)]
+    start_slot: Annotated[int, Field(ge=0)]
+    room_id: int
+
+
 class PlacementLock(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -260,6 +286,8 @@ class ScheduleOut(ApiModel):
     version: ScheduleVersionOut | None
     week: WeekOut | None = None
     placements: list[PlacementOut]
+    # Časovi semestra koji u ovoj verziji nemaju smeštaj. Samo u tipskoj nedelji.
+    unplaced: list[UnplacedOut] = []
     # Događaji izabrane nedelje. U tipskoj nedelji ih nema.
     events: list[EventOut] = []
     # Otkazani termini semestra koji još nemaju nadoknadu, iz svih nedelja.

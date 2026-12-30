@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import type { Placement, Room } from "./api";
-import { blocker, busySlots, conflictsOf, dropAt, dropInRoom, openDays, roomIsFree, waiting } from "./scheduleRules";
+import {
+  blocker,
+  busySlots,
+  conflictsOf,
+  dropAt,
+  dropInRoom,
+  isUnplaced,
+  openDays,
+  roomIsFree,
+  unplacedAsPlacement,
+  waiting,
+} from "./scheduleRules";
 import { event, group, placement } from "./testing";
 
 function room(id: number, roomType: string | null): Room {
@@ -53,6 +64,44 @@ describe("dropAt", () => {
     const busyLab = withTeacher(placement([group("401", "RN", 4)], { day: 2, start: 0, duration: 2, roomId: lab.id }), 4);
     const drop = dropAt(moving, { day: 2, slot: 0 }, busy, [...all, busyLab], rooms, 12);
     expect(drop.kind === "chooseRoom" && drop.rooms.map((free) => free.id)).toEqual([otherLab.id, hall.id, untyped.id]);
+  });
+});
+
+describe("unplaced class", () => {
+  const item = {
+    class_session_id: 77,
+    duration_slots: 2,
+    class_type: "lecture" as const,
+    course: moving.course,
+    teacher: moving.teacher,
+    student_groups: moving.student_groups,
+    required_room_type: hall.room_type,
+    reason: null,
+  };
+  const dragged = unplacedAsPlacement(item);
+
+  it("is told apart from placements and makeups", () => {
+    expect(isUnplaced(dragged)).toBe(true);
+    expect(isUnplaced(moving)).toBe(false);
+    expect(isUnplaced({ id: -5 })).toBe(false);
+    expect([dragged.class_session_id, dragged.duration_slots]).toEqual([77, 2]);
+  });
+
+  it("always asks for a room and offers rooms of the wanted type first", () => {
+    const drop = dropAt(dragged, { day: 3, slot: 0 }, new Map(), all, rooms, 12, hall.room_type);
+    expect(drop.kind === "chooseRoom" && drop.rooms[0].id).toBe(hall.id);
+    expect(drop.kind === "chooseRoom" && drop.rooms.length).toBe(rooms.length);
+  });
+
+  it("is refused where its teacher or a group is busy", () => {
+    const taken = busySlots(conflictsOf(dragged, all));
+    expect(dropAt(dragged, { day: 1, slot: 2 }, taken, all, rooms, 12).kind).toBe("invalid");
+    expect(dropAt(dragged, { day: 0, slot: 0 }, taken, all, rooms, 12).kind).toBe("invalid");
+  });
+
+  it("is not offered a room that is taken", () => {
+    const drop = dropAt(dragged, { day: 1, slot: 0 }, new Map(), all, rooms, 12);
+    expect(drop.kind === "chooseRoom" && drop.rooms.some((room) => room.id === otherLab.id)).toBe(false);
   });
 });
 

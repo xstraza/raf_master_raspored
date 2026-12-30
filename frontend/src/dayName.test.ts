@@ -12,6 +12,7 @@ const typical: Schedule = {
   week: null,
   placements: [],
   events: [],
+  unplaced: [],
   pending: [],
   permanent: [],
 };
