@@ -36,6 +36,7 @@ import { closedLabel, dayName, isClosed, isOutside } from "../dayName";
 import { EVENT_ANCHOR, EventPopover, eventTime } from "./Events";
 import { CancelDialog, PendingList, PermanentList, ScopeDialog, type ScopeChoice } from "./Pending";
 import { SemesterBar } from "./SemesterBar";
+import { selectedVersion, VERSION_PARAM, versionLabel } from "../versions";
 import { selectedWeek, useScheduleLink, WEEK_PARAM, WeekPicker } from "./WeekPicker";
 import { FilterChips, WeekView } from "./WeekView";
 
@@ -609,9 +610,18 @@ export default function SchedulePage() {
   // Pokrenut semestar se gleda po nedeljama. Ništa znači tipsku nedelju.
   const week =
     semester?.start_date && semester.end_date ? selectedWeek(params, semester.start_date, semester.end_date) : null;
+  const versions = useLoad(
+    () => (semester === null ? Promise.resolve(null) : api.scheduleVersions(semester.id)),
+    [semester?.id],
+  );
+  // Po datumima se gleda samo konačna verzija, pa izbor važi za tipsku nedelju.
+  const chosenVersion = week === null && versions.data ? selectedVersion(versions.data, params.get(VERSION_PARAM)) : null;
   const schedule = useLoad(
-    () => (semester === null ? Promise.resolve(null) : api.schedule(semester.id, week)),
-    [semester?.id, week],
+    () =>
+      semester === null || versions.data === null
+        ? Promise.resolve(null)
+        : api.schedule(semester.id, week, chosenVersion),
+    [semester?.id, week, chosenVersion, versions.data === null],
   );
   const rooms = useLoad(api.rooms, []);
   // Dostupnost nastavnika važi samo za tipsku nedelju.
@@ -799,7 +809,7 @@ export default function SchedulePage() {
     }
   }
 
-  if (semesters.failed || schedule.failed) {
+  if (semesters.failed || versions.failed || schedule.failed) {
     return (
       <>
         <h1>{s.schedule.title}</h1>
@@ -841,8 +851,8 @@ export default function SchedulePage() {
     </div>
   );
 
-  // Tipska nedelja pokrenutog semestra se ne menja, pa nema prevlačenja.
-  const editable = semester.start_date === null;
+  // Konačna verzija pokrenutog semestra se ne menja, pa u njoj nema prevlačenja.
+  const editable = semester.start_date === null || schedule.data.version.status === "draft";
   // U izabranoj nedelji se pomera samo termin te nedelje.
   const canMove = editable || week !== null;
   // Sačuvani događaji nedelje. Upravo pomeren je već na novom mestu, pre nego što server odgovori.
@@ -861,10 +871,34 @@ export default function SchedulePage() {
   /** Otvara drugi prikaz. Izabrana nedelja ostaje, a sve ostalo iz adrese se odbacuje. */
   const show = (values: Record<string, string>) => {
     const next = new URLSearchParams(values);
-    const kept = params.get(WEEK_PARAM);
-    if (kept) next.set(WEEK_PARAM, kept);
+    for (const name of [WEEK_PARAM, VERSION_PARAM]) {
+      const kept = params.get(name);
+      if (kept) next.set(name, kept);
+    }
     setParams(next);
   };
+  // Izbor verzije se nudi tek kad ima između čega da se bira.
+  const versionPicker = week === null && versions.data && versions.data.length > 1 && (
+    <Field label={s.schedule.versions.field}>
+      <select
+        value={schedule.data.version.id}
+        onChange={(event) => {
+          const next = new URLSearchParams(params);
+          next.set(VERSION_PARAM, event.target.value);
+          setLastMove(null);
+          setMoveError(null);
+          setMoveWarning(null);
+          setParams(next);
+        }}
+      >
+        {versions.data.map((version) => (
+          <option key={version.id} value={version.id}>
+            {versionLabel(version)}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
   const weekPicker = semester.start_date && semester.end_date && (
     <Field label={s.schedule.weeks.field}>
       <WeekPicker
@@ -1057,6 +1091,7 @@ export default function SchedulePage() {
         <div className="filters">
           {viewSwitch}
           {weekPicker}
+          {versionPicker}
           <Field label={s.schedule.day.show}>
             <DayTabs
               schedule={schedule.data}
@@ -1179,6 +1214,7 @@ export default function SchedulePage() {
           onChange={(id) => show({ po: mode, id: String(id) })}
         />
         {weekPicker}
+        {versionPicker}
         {mode === "ucionica" && week !== null && (
           <button
             type="button"

@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.constraints.time_window import DEFAULT_PRIORITY, NOTE_LENGTH, Cell
-from app.models import ClassType, ScheduleStatus, TeacherTitle, Term
+from app.models import ClassType, ScheduleOrigin, ScheduleStatus, TeacherTitle, Term
 
 
 class ApiModel(BaseModel):
@@ -164,6 +164,15 @@ class ScheduleVersionOut(ApiModel):
     status: ScheduleStatus
 
 
+class ScheduleVersionRow(ScheduleVersionOut):
+    """Verzija u spisku verzija semestra."""
+
+    origin: ScheduleOrigin
+    created_at: datetime.datetime
+    # Broj raspoređenih časova.
+    placements: int
+
+
 class EventOut(ApiModel):
     """Događaj: jednokratno zauzeće učionice na određeni datum."""
 
@@ -231,7 +240,7 @@ class PlacementChangeCreate(BaseModel):
 
 
 class ScheduleOut(ApiModel):
-    """Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje.
+    """Verzija rasporeda semestra i mreža termina u kojoj se prikazuje. Bez izbora je to konačna verzija.
 
     Bez nedelje je to tipska nedelja. Uz nedelju su to termini koji se te nedelje održavaju.
     """
