@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { GenerationRun } from "./api";
 import {
   baseLabel,
+  blockedTeachers,
   comparison,
   elapsedSeconds,
   formatDuration,
@@ -221,5 +222,22 @@ describe("comparison", () => {
   it("navodi tvrde prekršaje polazne verzije kad ih ima", () => {
     const base = { placed: 376, score: 4083, hard_violations: 3 };
     expect(comparison({ ...result, locked: 0, base })).toEqual(["Polazna verzija: ocena 4083 · tvrdih prekršaja: 3"]);
+  });
+});
+
+describe("blockedTeachers", () => {
+  const row = (last_name: string, ...levels: ("error" | "warning")[]) =>
+    ({
+      teacher: { id: 1, first_name: "Ana", last_name },
+      findings: levels.map((level) => ({ level, message: "" })),
+    }) as unknown as Parameters<typeof blockedTeachers>[0]["teachers"][number];
+
+  it("navodi samo nastavnike sa greškom", () => {
+    const teachers = [row("Anić", "error", "warning"), row("Babić", "warning"), row("Cvetić")];
+    expect(blockedTeachers({ teachers })).toEqual(["Ana Anić"]);
+  });
+
+  it("je prazno kad grešaka nema", () => {
+    expect(blockedTeachers({ teachers: [row("Babić", "warning")] })).toEqual([]);
   });
 });

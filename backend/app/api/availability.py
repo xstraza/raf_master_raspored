@@ -136,6 +136,15 @@ def availability_overview(semester_id: int, session: Session = Depends(get_sessi
     )
 
 
+def teachers_with_errors(session: Session, semester_id: int) -> list[str]:
+    """Imena nastavnika čija dostupnost ne ostavlja mesta za njihove časove, redom iz pregleda."""
+    return [
+        f"{row.teacher.first_name} {row.teacher.last_name}"
+        for row in availability_overview(semester_id, session).teachers
+        if any(finding.level == feasibility.ERROR for finding in row.findings)
+    ]
+
+
 @router.get("/semesters/{semester_id}/teachers/{teacher_id}/availability", response_model=AvailabilityOut)
 def get_availability(semester_id: int, teacher_id: int, session: Session = Depends(get_session)):
     get_or_404(session, Semester, semester_id, "Semestar ne postoji.")

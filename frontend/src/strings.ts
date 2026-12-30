@@ -60,6 +60,8 @@ export const s = {
     baseHard: (count: number) => `tvrdih prekršaja: ${count}`,
     kept: (count: number) => `Zaključanih časova: ${count}`,
     deletedBase: "obrisana verzija",
+    blocked: (teachers: string) => `Dostupnost ne ostavlja mesta za časove ovih nastavnika: ${teachers}. Dok se to ne ispravi, generisanje se ne pokreće.`,
+    fixAvailability: "Otvori dostupnost",
     start: "Pokreni generisanje",
     startError: "Generisanje nije moglo da se pokrene.",
     cancel: "Prekini",

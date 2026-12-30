@@ -1,5 +1,5 @@
 /** Prikaz pokretanja generisanja: proteklo vreme, ishod i vrednosti forme. */
-import type { GenerationRun } from "./api";
+import type { AvailabilityOverview, GenerationRun } from "./api";
 import { s } from "./strings";
 
 const t = s.generation;
@@ -72,6 +72,13 @@ export function outcomeLabel(run: Pick<GenerationRun, "status" | "result" | "err
   if (run.status !== "done" || run.result === null) return s.none;
   const score = t.score(run.result.score);
   return run.result.unplaced.length === 0 ? score : `${score} · ${t.unplaced(run.result.unplaced.length)}`;
+}
+
+/** Nastavnici čija dostupnost ne ostavlja mesta za njihove časove. Dok ih ima, server odbija generisanje. */
+export function blockedTeachers(overview: Pick<AvailabilityOverview, "teachers">): string[] {
+  return overview.teachers
+    .filter((row) => row.findings.some((finding) => finding.level === "error"))
+    .map((row) => `${row.teacher.first_name} ${row.teacher.last_name}`);
 }
 
 /** „Trenutni raspored · doradi” za pokretanje sa polaznom verzijom, ili ništa bez nje. */

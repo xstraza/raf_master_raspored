@@ -6,6 +6,7 @@ import { formatMoment } from "../changeLog";
 import { Field } from "../components";
 import {
   baseLabel,
+  blockedTeachers,
   comparison,
   isActive,
   LIMIT,
@@ -35,6 +36,9 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
   const [mode, setMode] = useState<GenerationMode>("scratch");
   // Izbor važi samo ako je to verzija ovog semestra.
   const base = versions.data?.find((version) => String(version.id) === chosenBase) ?? null;
+  // Provera izvodljivosti: dok neki nastavnik ima grešku, server odbija zahtev.
+  const availability = useLoad(() => api.availability(semester.id), [semester.id]);
+  const blocked = availability.data ? blockedTeachers(availability.data) : [];
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const limit = limitSeconds(minutes, seconds);
@@ -104,7 +108,11 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
             {t.seconds}
           </span>
         </Field>
-        <button type="submit" className="primary" disabled={sending || limit === null || seed === undefined}>
+        <button
+          type="submit"
+          className="primary"
+          disabled={sending || limit === null || seed === undefined || blocked.length > 0}
+        >
           {t.start}
         </button>
       </div>
@@ -123,6 +131,11 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
         </Field>
         <p className="hint">{t.seedHint}</p>
       </details>
+      {blocked.length > 0 && (
+        <p className="message error">
+          {t.blocked(blocked.join(", "))} <Link to="/dostupnost">{t.fixAvailability}</Link>
+        </p>
+      )}
       {error && <p className="message error">{error}</p>}
     </form>
   );

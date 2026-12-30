@@ -648,3 +648,51 @@ def test_locked_placements_in_conflict_fail_with_both_classes_named(client, sess
         f"{names[first.class_session_id]}."
     )
     assert len(versions(session)) == 1
+
+
+# Provera izvodljivosti
+
+
+def unavailable(client, semester: Semester, last_name: str, cells: list[list[int]]) -> None:
+    teacher = next(t for t in client.get("/api/teachers").json() if t["last_name"] == last_name)
+    response = client.put(
+        f"/api/semesters/{semester.id}/teachers/{teacher['id']}/availability", json={"unavailable": cells}
+    )
+    assert response.status_code == 200, response.text
+
+
+def test_request_is_refused_while_a_teacher_has_no_room_for_the_classes(client, session, semester):
+    everything = [[day, slot] for day in semester.days for slot in range(semester.slots_per_day)]
+    unavailable(client, semester, "Petrović", everything)
+
+    response = request(client, semester)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == (
+        "Dostupnost ne ostavlja mesta za časove ovih nastavnika: Petar Petrović. "
+        "Ispravite dostupnost na stranici „Dostupnost”, pa pokrenite ponovo."
+    )
+    assert session.scalars(select(GenerationRun)).all() == []
+
+    unavailable(client, semester, "Petrović", [])
+    assert request(client, semester).status_code == 201
+
+
+def test_feasibility_warning_does_not_stop_the_request(client, session, semester):
+    # Petrović drži tri slota. Ostaju mu četiri slobodna u nizu: tesno, ali moguće.
+    most = [[day, slot] for day in semester.days for slot in range(semester.slots_per_day)][4:]
+    unavailable(client, semester, "Petrović", most)
+    overview = client.get(f"/api/semesters/{semester.id}/availability").json()
+    levels = [f["level"] for row in overview["teachers"] for f in row["findings"]]
+    assert levels == ["warning"]
+
+    assert request(client, semester).status_code == 201
+
+
+def test_infeasible_message_names_only_the_first_few_teachers():
+    from app.api.generation import infeasible_message
+
+    message = infeasible_message([f"Nastavnik {number}" for number in range(1, 8)])
+
+    assert "Nastavnik 5 i još 2." in message
+    assert "Nastavnik 6" not in message
