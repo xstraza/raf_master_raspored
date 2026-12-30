@@ -23,6 +23,7 @@ export function blocker(event: Event): Placement {
     teacher: { id: 0, first_name: "", last_name: "" },
     room: event.room,
     student_groups: [],
+    locked: false,
   };
 }
 

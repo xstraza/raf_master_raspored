@@ -163,3 +163,88 @@ def test_unknown_room_is_rejected(client, placements):
 
     assert response.status_code == 422
     assert response.json()["detail"] == "Učionica ne postoji."
+
+
+# Zaključavanje
+
+
+def lock(client, placement: Placement, locked: bool = True):
+    return client.patch(f"/api/placements/{placement.id}/lock", json={"locked": locked})
+
+
+def test_placement_is_locked_and_unlocked_and_both_are_logged(client, session, placements):
+    compilers = placements[COMPILERS]
+    assert client.get(f"/api/semesters/{compilers.schedule_version.semester_id}/schedule").json()["placements"][0]["locked"] is False
+
+    locked = lock(client, compilers)
+    unlocked = lock(client, compilers, False)
+
+    assert (locked.status_code, locked.json()["locked"]) == (200, True)
+    assert (unlocked.status_code, unlocked.json()["locked"]) == (200, False)
+    assert (locked.json()["day"], locked.json()["start_slot"]) == (4, 10)
+    session.refresh(compilers)
+    assert compilers.locked is False
+    where = {"day": 4, "start_slot": 10, "room_id": compilers.room_id}
+    logged = session.scalars(select(ChangeLog).order_by(ChangeLog.id)).all()
+    assert [(log.entity, log.entity_id, log.action, log.details) for log in logged] == [
+        ("placement", compilers.id, "lock", where),
+        ("placement", compilers.id, "unlock", where),
+    ]
+    assert logged[0].subject == "Kompajleri (Prevodioci), predavanja, Jovanović"
+
+
+def test_locking_a_locked_placement_changes_nothing(client, session, placements):
+    lock(client, placements[COMPILERS])
+
+    assert lock(client, placements[COMPILERS]).json()["locked"] is True
+    assert len(session.scalars(select(ChangeLog)).all()) == 1
+
+
+def test_locked_placement_is_shown_as_locked_in_the_schedule(client, placements):
+    compilers = placements[COMPILERS]
+    lock(client, compilers)
+
+    shown = client.get(f"/api/semesters/{compilers.schedule_version.semester_id}/schedule").json()["placements"]
+
+    assert [p["id"] for p in shown if p["locked"]] == [compilers.id]
+
+
+def test_locked_placement_is_not_moved_until_it_is_unlocked(client, session, placements):
+    compilers = placements[COMPILERS]
+    lock(client, compilers)
+
+    refused = move(client, compilers, 0, 5)
+
+    assert refused.status_code == 409
+    assert refused.json()["detail"] == "Čas je zaključan. Otključajte ga pre pomeranja."
+    session.refresh(compilers)
+    assert (compilers.day, compilers.start_slot) == (4, 10)
+
+    lock(client, compilers, False)
+    assert move(client, compilers, 0, 5).status_code == 200
+
+
+def test_other_classes_move_around_a_locked_one(client, placements):
+    lock(client, placements[COMPILERS])
+
+    assert move(client, placements[DRAWING], 0, 5).status_code == 200
+
+
+def test_lock_of_unknown_placement_is_not_found_and_bad_body_is_rejected(client, placements):
+    assert client.patch("/api/placements/999999/lock", json={"locked": True}).status_code == 404
+    assert client.patch(f"/api/placements/{placements[COMPILERS].id}/lock", json={}).status_code == 422
+    assert client.patch(f"/api/placements/{placements[COMPILERS].id}/lock", json={"locked": True, "day": 1}).status_code == 422
+
+
+def test_placement_of_a_started_semester_is_not_locked(client, session, placements):
+    compilers = placements[COMPILERS]
+    semester_id = compilers.schedule_version.semester_id
+    start = client.post(f"/api/semesters/{semester_id}/start", json={"start_date": "2026-10-05", "end_date": "2027-01-15"})
+    assert start.status_code == 200
+
+    response = lock(client, compilers)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Semestar je pokrenut, pa se tipska nedelja više ne menja."
+    session.refresh(compilers)
+    assert compilers.locked is False

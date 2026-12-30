@@ -279,6 +279,7 @@ def test_api_returns_final_schedule_with_grid(session: Session, client, content)
         "teacher": {"id": first["teacher"]["id"], "first_name": "Petar", "last_name": "Petrović"},
         "room": {"id": first["room"]["id"], "name": "Raf 6"},
         "student_groups": first["student_groups"],
+        "locked": False,
     }
     course = first["course"]
     assert (course["name"], course["study_semester"]) == ("Uvod u programiranje", 1)

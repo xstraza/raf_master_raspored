@@ -106,6 +106,8 @@ export type Placement = {
   teacher: TeacherRef;
   room: { id: number; name: string };
   student_groups: PlacementGroup[];
+  /** Zaključan smeštaj ostaje gde jeste: generator ga ne pomera, a ručno pomeranje traži otključavanje. */
+  locked: boolean;
 };
 
 /**
@@ -396,6 +398,8 @@ export const api = {
   copyScheduleVersion: (versionId: number, name: string) =>
     post<ScheduleVersion>(`/api/schedule-versions/${versionId}/copy`, { name }),
   deleteScheduleVersion: (versionId: number) => send<void>("DELETE", `/api/schedule-versions/${versionId}`),
+  setPlacementLock: (placementId: number, locked: boolean) =>
+    patch<Placement>(`/api/placements/${placementId}/lock`, { locked }),
   /** Konačna verzija je prva, a zatim najnovije. */
   scheduleVersions: (semesterId: number) => get<ScheduleVersion[]>(`/api/semesters/${semesterId}/schedule-versions`),
   generationRuns: (semesterId: number) => get<GenerationRuns>(`/api/semesters/${semesterId}/generation-runs`),

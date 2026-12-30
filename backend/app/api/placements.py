@@ -1,4 +1,4 @@
-"""Ručno pomeranje časa u drugi termin i učionicu iste verzije rasporeda."""
+"""Ručno pomeranje časa u drugi termin i učionicu iste verzije rasporeda, i zaključavanje smeštaja."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import or_, select
@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app import audit
 from app.api.errors import Conflict, get_or_404
-from app.api.schemas import PlacementMove, PlacementOut
+from app.api.schemas import PlacementLock, PlacementMove, PlacementOut
 from app.dated import Occurrence
 from app.db import get_session
 from app.models import (
@@ -53,6 +53,7 @@ def placement_out(placement: Placement, occurrence: Occurrence | None = None) ->
         teacher=class_session.teacher,
         room=placement.room if occurrence is None else occurrence.room,
         student_groups=sorted(class_session.student_groups, key=lambda group: group.name),
+        locked=placement.locked,
     )
 
 
@@ -92,6 +93,8 @@ def move_placement(placement_id: int, data: PlacementMove, session: Session = De
 
     if semester.started and version.status is ScheduleStatus.FINAL:
         raise Conflict("Semestar je pokrenut, pa se tipska nedelja više ne menja.")
+    if placement.locked:
+        raise Conflict("Čas je zaključan. Otključajte ga pre pomeranja.")
 
     if data.day not in semester.days:
         raise HTTPException(status_code=422, detail="Dan nije radni dan semestra.")
@@ -113,5 +116,23 @@ def move_placement(placement_id: int, data: PlacementMove, session: Session = De
     changes = {"from": before, "to": {"day": data.day, "start_slot": data.start_slot, "room_id": room_id}}
     subject = audit.class_name(placement.class_session)
     audit.record(session, "placement", placement.id, "move", changes, subject=subject, semester=semester)
+    session.commit()
+    return placement_out(placement)
+
+
+@router.patch("/placements/{placement_id}/lock", response_model=PlacementOut)
+def lock_placement(placement_id: int, data: PlacementLock, session: Session = Depends(get_session)):
+    """Zaključava ili otključava smeštaj. Zaključan ostaje gde jeste i pri generisanju i pri ručnom pomeranju."""
+    placement = get_or_404(session, Placement, placement_id, "Smeštaj ne postoji.")
+    version = session.get(ScheduleVersion, placement.schedule_version_id, with_for_update=True)
+    semester = version.semester
+    if semester.started and version.status is ScheduleStatus.FINAL:
+        raise Conflict("Semestar je pokrenut, pa se tipska nedelja više ne menja.")
+
+    if placement.locked != data.locked:
+        placement.locked = data.locked
+        subject = audit.class_name(placement.class_session)
+        where = {"day": placement.day, "start_slot": placement.start_slot, "room_id": placement.room_id}
+        audit.record(session, "placement", placement.id, "lock" if data.locked else "unlock", where, subject=subject, semester=semester)
     session.commit()
     return placement_out(placement)

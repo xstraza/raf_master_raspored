@@ -42,6 +42,7 @@ export function placement(groups: PlacementGroup[], options: Options = {}): Plac
     teacher: { id: 1, first_name: "Ime", last_name: "Prezime" },
     room: { id: roomId, name: `Raf ${roomId}` },
     student_groups: groups,
+    locked: false,
   };
 }
 

@@ -147,6 +147,14 @@ class PlacementOut(ApiModel):
     teacher: TeacherRef
     room: RoomRef
     student_groups: list[PlacementGroup]
+    # Zaključan smeštaj ostaje gde jeste: generator ga ne pomera, a ručno pomeranje traži otključavanje.
+    locked: bool = False
+
+
+class PlacementLock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    locked: bool
 
 
 class PlacementMove(BaseModel):

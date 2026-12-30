@@ -1838,3 +1838,40 @@ table.generation-rules {
   gap: 0.4rem;
   align-self: flex-end;
 }
+
+/* Katanac u uglu časa: uvek se vidi na zaključanom, a na ostalima pod mišem. */
+.block-lock {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: none;
+  padding: 0 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: white;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+span.block-lock {
+  cursor: default;
+}
+
+.block:hover .block-lock,
+.block.locked .block-lock,
+.block-lock.shown,
+.block-lock:focus-visible {
+  display: block;
+}
+
+/* Zaključan čas se ne prevlači, pa povlačenje ne treba da označi njegov tekst. */
+.block.locked {
+  user-select: none;
+}
+
+.block.locked,
+.bar.locked {
+  outline: 2px solid var(--block-edge, var(--muted));
+  outline-offset: -2px;
+}
