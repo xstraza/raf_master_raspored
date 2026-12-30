@@ -28,17 +28,23 @@ def final_version(session: Session, semester_id: int) -> ScheduleVersion | None:
     ).first()
 
 
-def final_placements(session: Session, semester_id: int) -> list[Placement]:
-    """Smeštaji konačne verzije sa svim što raspored prikazuje, ili ništa ako je nema."""
+def placements_of(session: Session, version: ScheduleVersion | None) -> list[Placement]:
+    """Smeštaji verzije sa svim što raspored prikazuje, ili ništa ako verzije nema."""
+    if version is None:
+        return []
     return list(
         session.scalars(
             select(Placement)
-            .join(Placement.schedule_version)
-            .where(ScheduleVersion.semester_id == semester_id, ScheduleVersion.status == ScheduleStatus.FINAL)
+            .where(Placement.schedule_version_id == version.id)
             .options(*PLACEMENT_DETAILS)
             .order_by(Placement.day, Placement.start_slot, Placement.id)
         )
     )
+
+
+def final_placements(session: Session, semester_id: int) -> list[Placement]:
+    """Smeštaji konačne verzije, ili ništa ako je nema."""
+    return placements_of(session, final_version(session, semester_id))
 
 
 def occurrence_changes(session: Session, semester_id: int) -> list[OccurrenceChange]:

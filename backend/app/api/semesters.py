@@ -1,7 +1,7 @@
 import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import audit
@@ -10,15 +10,15 @@ from app.api.events import event_out
 from app.api.occupancy import (
     calendar,
     events_between,
-    final_placements,
     final_version,
     occurrence_changes,
     placement_changes,
+    placements_of,
 )
 from app.api.occurrence_changes import change_out
 from app.api.placement_changes import move_out
 from app.api.placements import placement_out
-from app.api.schemas import AllocationOut, ScheduleOut, SemesterOut, SemesterStart, WeekDayOut, WeekOut
+from app.api.schemas import AllocationOut, ScheduleOut, ScheduleVersionRow, SemesterOut, SemesterStart, WeekDayOut, WeekOut
 from app.config import settings
 from app.dated import in_semester, non_teaching_label, week_start
 from app.db import get_session
@@ -27,6 +27,9 @@ from app.models import (
     Allocation,
     ClassSession,
     Course,
+    Placement,
+    ScheduleStatus,
+    ScheduleVersion,
     Semester,
     Teacher,
     Term,
@@ -74,16 +77,54 @@ def list_allocations(
     return session.scalars(query).all()
 
 
+@router.get("/semesters/{semester_id}/schedule-versions", response_model=list[ScheduleVersionRow])
+def list_schedule_versions(semester_id: int, session: Session = Depends(get_session)):
+    """Verzije rasporeda semestra: konačna prva, zatim najnovije."""
+    get_or_404(session, Semester, semester_id, "Semestar ne postoji.")
+    count = (
+        select(func.count())
+        .where(Placement.schedule_version_id == ScheduleVersion.id)
+        .correlate(ScheduleVersion)
+        .scalar_subquery()
+    )
+    rows = session.execute(
+        select(ScheduleVersion, count)
+        .where(ScheduleVersion.semester_id == semester_id)
+        .order_by(
+            (ScheduleVersion.status == ScheduleStatus.FINAL).desc(),
+            ScheduleVersion.created_at.desc(),
+            ScheduleVersion.id.desc(),
+        )
+    ).all()
+    return [
+        ScheduleVersionRow(
+            id=version.id,
+            name=version.name,
+            status=version.status,
+            origin=version.origin,
+            created_at=version.created_at,
+            placements=placements,
+        )
+        for version, placements in rows
+    ]
+
+
 # Prikaz rasporeda je zahtev koji će biti dostupan i čitaocima, pa mu je učestalost ograničena.
 schedule_limit = rate_limit("schedule", lambda: settings.schedule_rate_limit)
 
 
 @router.get("/semesters/{semester_id}/schedule", response_model=ScheduleOut, dependencies=[Depends(schedule_limit)])
-def get_schedule(semester_id: int, week: datetime.date | None = None, session: Session = Depends(get_session)):
-    """Konačna verzija rasporeda semestra. Bez nje je spisak smeštaja prazan.
+def get_schedule(
+    semester_id: int,
+    week: datetime.date | None = None,
+    version_id: int | None = None,
+    session: Session = Depends(get_session),
+):
+    """Verzija rasporeda semestra. Bez `version_id` je to konačna, a bez nje je spisak smeštaja prazan.
 
     `week` je bilo koji dan nedelje koja se traži. Tada odgovor sadrži termine koji se
-    te nedelje održavaju, sa datumima. Bez nje je odgovor tipska nedelja.
+    te nedelje održavaju, sa datumima. Bez nje je odgovor tipska nedelja. Po datumima se
+    gleda samo konačna verzija.
     """
     semester = session.get(Semester, semester_id)
     if semester is None:
@@ -91,8 +132,15 @@ def get_schedule(semester_id: int, week: datetime.date | None = None, session: S
     if week is not None and not semester.started:
         raise Conflict("Semestar nije pokrenut, pa raspored nema datume.")
 
-    version = final_version(session, semester_id)
-    placements = final_placements(session, semester_id)
+    if version_id is None:
+        version = final_version(session, semester_id)
+    else:
+        version = session.get(ScheduleVersion, version_id)
+        if version is None or version.semester_id != semester_id:
+            raise HTTPException(status_code=404, detail="Verzija rasporeda ne postoji.")
+        if week is not None and version.status is not ScheduleStatus.FINAL:
+            raise Conflict("Po datumima se prikazuje samo konačna verzija.")
+    placements = placements_of(session, version)
 
     grid = dict(
         days=semester.days,

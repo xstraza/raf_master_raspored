@@ -180,6 +180,7 @@ Vremenski prozori učionica i grupa:
 ### 4.6 Verzije rasporeda i ručna dorada
 
 - Semestar može da ima više verzija rasporeda. Jedna može da bude označena kao konačna.
+- Na stranici „Raspored” se bira verzija koja se prikazuje. Bez izbora je to konačna verzija, a kad konačne nema, najnoviji nacrt. Izbor je u adresi, pa se prikaz određene verzije deli kao veza. Po datumima se prikazuje samo konačna verzija.
 - Raspored se pregleda po grupi, nastavniku i učionici.
 - Zbirni prikaz (prikaz „Sve”) pokazuje ceo raspored u tri nivoa:
   - nedelja: za svaki dan i sat broj zauzetih učionica od ukupnog broja, sa upozorenjem kad je zgrada puna ili skoro puna i trakom boja onih koji tada imaju nastavu;

@@ -159,8 +159,19 @@ export type Event = {
 };
 export type EventInput = Pick<Event, "title" | "date" | "start_slot" | "duration_slots"> & { room_id: number };
 
+/** Verzija u spisku verzija semestra. */
+export type ScheduleVersion = {
+  id: number;
+  name: string;
+  status: "draft" | "final";
+  origin: "generated" | "manual" | "copy";
+  created_at: string;
+  /** Broj raspoređenih časova. */
+  placements: number;
+};
+
 /**
- * Konačna verzija rasporeda semestra i mreža termina u kojoj se prikazuje.
+ * Verzija rasporeda semestra i mreža termina u kojoj se prikazuje. Bez izbora je to konačna verzija.
  * Bez nedelje je to tipska nedelja, a uz nedelju termini koji se te nedelje održavaju.
  */
 export type Schedule = {
@@ -340,8 +351,10 @@ export const api = {
   allocations: (semesterId: number, params: { teacher_id?: number | null; course_id?: number | null } = {}) =>
     get<Allocation[]>(`/api/semesters/${semesterId}/allocations`, params),
   /** Bez nedelje vraća tipsku nedelju. Nedelja je ponedeljak, a traži se samo za pokrenut semestar. */
-  schedule: (semesterId: number, week: string | null = null) =>
-    get<Schedule>(`/api/semesters/${semesterId}/schedule`, { week }),
+  schedule: (semesterId: number, week: string | null = null, versionId: number | null = null) =>
+    get<Schedule>(`/api/semesters/${semesterId}/schedule`, { week, version_id: versionId }),
+  /** Konačna verzija je prva, a zatim najnovije. */
+  scheduleVersions: (semesterId: number) => get<ScheduleVersion[]>(`/api/semesters/${semesterId}/schedule-versions`),
   nonTeachingPeriods: (semesterId: number) =>
     get<NonTeachingPeriod[]>(`/api/semesters/${semesterId}/non-teaching-periods`),
   createNonTeachingPeriod: (semesterId: number, input: NonTeachingPeriodInput) =>

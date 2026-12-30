@@ -346,6 +346,11 @@ export const s = {
       confirmDelete: (label: string) => `Obrisati neradni period „${label}”?`,
     },
     seats: (capacity: number) => `kapacitet ${capacity}`,
+    versions: {
+      field: "Verzija",
+      final: "konačna",
+      draft: "nacrt",
+    },
     weeks: {
       field: "Nedelja",
       previous: "Prethodna nedelja",
