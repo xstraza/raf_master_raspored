@@ -209,6 +209,8 @@ Vremenski prozori učionica i grupa:
 - Dok korisnik drži čas, mreža pokazuje koji termini su slobodni, a koji bi napravili konflikt.
 - Korisnik može da zaključa i otključa smeštaj, katancem u uglu časa u prikazu po grupi, nastavniku ili učionici. Zaključan čas ostaje na svom mestu: generator ga ne pomera, a ručno pomeranje se odbija dok se ne otključa. Zaključavanje se upisuje u evidenciju izmena.
 - Verzija sa prekršenim tvrdim ograničenjem ili neraspoređenim časom ne može da se označi kao konačna.
+- Neraspoređen čas je čas semestra koji u verziji nema smeštaj. Spisak takvih časova stoji uz verziju u tipskoj nedelji, sa razlogom koji je zabeležio generator. Kopija verzije i ručno napravljena verzija razlog nemaju.
+- Neraspoređen čas se smešta prevlačenjem iz trake „Neraspoređeno” u mrežu, u prikazu po njegovoj grupi ili nastavniku. Učionica se bira među slobodnima u tom terminu, a učionice tipa koji čas traži su ponuđene prve. Važe ista pravila kao za pomeranje, a smeštanje se upisuje u evidenciju izmena.
 - Sve ovo važi za tipsku nedelju, dok semestar nije pokrenut. Posle pokretanja se konačna verzija ne menja, a pomeranja idu kroz izmene termina i trajna pomeranja (odeljak 4.8).
 
 ### 4.7 Izvoz

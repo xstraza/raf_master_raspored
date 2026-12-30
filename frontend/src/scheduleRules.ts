@@ -1,5 +1,5 @@
 /** Pravila ručnog pomeranja časa, zajednička za sve prikaze rasporeda. */
-import type { Event, OccurrenceChange, Placement, Room } from "./api";
+import type { Event, OccurrenceChange, Placement, Room, Unplaced } from "./api";
 
 /** Dan i početni slot u koji se čas pomera. */
 export type Target = { day: number; slot: number };
@@ -34,6 +34,35 @@ export function blocker(event: Event): Placement {
  */
 export function waiting(change: OccurrenceChange): Placement {
   return { ...change.original, id: -change.id, change_id: change.id, original_date: change.original.date };
+}
+
+/** Neraspoređen čas nema učionicu ni mesto u mreži. */
+const NO_ROOM = 0;
+/** Id-jevi ispod ovoga su neraspoređeni časovi, da se ne pomešaju sa smeštajima ni sa nadoknadama. */
+const UNPLACED_IDS = -1_000_000_000;
+
+/** Neraspoređen čas kao čas koji se prevlači iz trake u mrežu. */
+export function unplacedAsPlacement(item: Unplaced): Placement {
+  return {
+    id: UNPLACED_IDS - item.class_session_id,
+    class_session_id: item.class_session_id,
+    change_id: null,
+    original_date: null,
+    day: -1,
+    start_slot: 0,
+    duration_slots: item.duration_slots,
+    date: null,
+    class_type: item.class_type,
+    course: item.course,
+    teacher: item.teacher,
+    room: { id: NO_ROOM, name: "" },
+    student_groups: item.student_groups,
+    locked: false,
+  };
+}
+
+export function isUnplaced(placement: Pick<Placement, "id">): boolean {
+  return placement.id <= UNPLACED_IDS;
 }
 
 /** Da li dva časa dele nastavnika ili neku grupu, pa ne smeju da se preklope ni u kojoj učionici. */
@@ -88,6 +117,10 @@ const byName = (a: Room, b: Room) => a.name.localeCompare(b.name, "sr-Latn", { n
 /** Ishod ispuštanja u prikazu po grupi ili nastavniku: čas ide u svoju učionicu, bira se druga, ili termin ne može. */
 export type Drop = { kind: "move" } | { kind: "chooseRoom"; rooms: Room[] } | { kind: "invalid" };
 
+/**
+ * `wantedType` je tip učionice koji traži neraspoređen čas. Takav čas nema svoju učionicu,
+ * pa se učionica uvek bira, a učionice traženog tipa se nude prve.
+ */
 export function dropAt(
   moving: Placement,
   target: Target,
@@ -95,10 +128,12 @@ export function dropAt(
   placements: Placement[],
   rooms: Room[],
   slotsPerDay: number,
+  wantedType: string | null = null,
 ): Drop {
   if (!fits(moving, target, busy, slotsPerDay)) return { kind: "invalid" };
-  if (roomIsFree(moving.room.id, moving, target, placements)) return { kind: "move" };
-  const type = rooms.find((room) => room.id === moving.room.id)?.room_type ?? null;
+  const unplaced = isUnplaced(moving);
+  if (!unplaced && roomIsFree(moving.room.id, moving, target, placements)) return { kind: "move" };
+  const type = unplaced ? wantedType : (rooms.find((room) => room.id === moving.room.id)?.room_type ?? null);
   const free = rooms
     .filter((room) => roomIsFree(room.id, moving, target, placements))
     // Učionice istog tipa kao dosadašnja prvo.

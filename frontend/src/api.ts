@@ -176,6 +176,20 @@ export type ScheduleVersion = {
  * Verzija rasporeda semestra i mreža termina u kojoj se prikazuje. Bez izbora je to konačna verzija.
  * Bez nedelje je to tipska nedelja, a uz nedelju termini koji se te nedelje održavaju.
  */
+/** Čas semestra koji u verziji nema smeštaj. */
+export type Unplaced = {
+  class_session_id: number;
+  duration_slots: number;
+  class_type: ClassType;
+  course: CourseRef;
+  teacher: TeacherRef;
+  student_groups: PlacementGroup[];
+  /** Tip učionice koji čas traži. Učionice tog tipa se nude prve. */
+  required_room_type: string | null;
+  /** Šta je sprečilo generator da ga smesti. Prazno kad verziju nije napravio generator. */
+  reason: string | null;
+};
+
 export type Schedule = {
   days: number[];
   /** Na primer "09:15:00". */
@@ -186,6 +200,8 @@ export type Schedule = {
   /** Izabrana nedelja: ponedeljak kojim počinje i datumi radnih dana. */
   week: { start: string; days: WeekDay[] } | null;
   placements: Placement[];
+  /** Časovi semestra koji u ovoj verziji nemaju smeštaj. Samo u tipskoj nedelji. */
+  unplaced: Unplaced[];
   /** Događaji izabrane nedelje. U tipskoj nedelji ih nema. */
   events: Event[];
   /** Otkazani termini semestra koji još nemaju nadoknadu, iz svih nedelja. */
@@ -470,6 +486,9 @@ export const api = {
     send<Rule>("PUT", `/api/semesters/${semesterId}/rules/${type}`, input),
   setAvailability: (semesterId: number, teacherId: number, input: AvailabilityInput) =>
     send<Availability>("PUT", `/api/semesters/${semesterId}/teachers/${teacherId}/availability`, input),
+  /** Smešta čas koji u verziji još nije raspoređen. */
+  placeClass: (versionId: number, class_session_id: number, day: number, start_slot: number, room_id: number) =>
+    post<Placement>(`/api/schedule-versions/${versionId}/placements`, { class_session_id, day, start_slot, room_id }),
   movePlacement: (id: number, day: number, start_slot: number, room_id: number) =>
     patch<Placement>(`/api/placements/${id}`, { day, start_slot, room_id }),
 

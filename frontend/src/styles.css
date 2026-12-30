@@ -1881,3 +1881,33 @@ span.block-lock {
   outline: 2px solid var(--block-edge, var(--muted));
   outline-offset: -2px;
 }
+
+/* Spisak neraspoređenih časova uz verziju. */
+.unplaced {
+  margin: 0.5rem 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  font-size: 0.9rem;
+}
+
+.unplaced summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.unplaced ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.25rem;
+}
+
+.unplaced li {
+  margin-bottom: 0.35rem;
+}
+
+.unplaced .hint {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.25rem 0;
+}
