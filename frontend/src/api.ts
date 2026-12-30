@@ -274,6 +274,42 @@ export type Evaluation = {
   teachers: { teacher_id: number; score: number; hard_violations: number }[];
 };
 
+/** Jedno pokretanje generisanja i njegov ishod. */
+export type GenerationRun = {
+  id: number;
+  semester_id: number;
+  status: "queued" | "running" | "done" | "failed" | "cancelled";
+  settings: {
+    time_limit_seconds: number;
+    seed: number;
+    max_steps: number | null;
+    mode: string;
+    base_version_id: number | null;
+  };
+  /** Poruka za korisnika kad pokretanje nije uspelo. */
+  error_message: string | null;
+  /** Ishod završenog pokretanja. Ocena je ona u trenutku upisa verzije. */
+  result: {
+    outcome: "complete" | "partial";
+    placed: number;
+    unplaced: { class_session_id: number; name: string; reason: string }[];
+    score: number;
+    hard_violations: number;
+    /** Po vrsti prekršaja: zbir kazne i broj jedinica koje pravilo broji. */
+    rules: Record<string, { penalty: number; units: number }>;
+  } | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  /** Verzija koju je pokretanje napravilo. Nema je ni kad je kasnije obrisana. */
+  schedule_version: { id: number; name: string; status: "draft" | "final" } | null;
+};
+
+/** Pokretanja semestra, najnovija prva, i vreme servera u trenutku odgovora. */
+export type GenerationRuns = { now: string; runs: GenerationRun[] };
+
+export type GenerationInput = { time_limit_seconds: number; seed?: number };
+
 /** Zapis evidencije izmena. `details` zavisi od vrste podatka i izmene. */
 export type ChangeLog = {
   id: number;
@@ -355,6 +391,10 @@ export const api = {
     get<Schedule>(`/api/semesters/${semesterId}/schedule`, { week, version_id: versionId }),
   /** Konačna verzija je prva, a zatim najnovije. */
   scheduleVersions: (semesterId: number) => get<ScheduleVersion[]>(`/api/semesters/${semesterId}/schedule-versions`),
+  generationRuns: (semesterId: number) => get<GenerationRuns>(`/api/semesters/${semesterId}/generation-runs`),
+  requestGeneration: (semesterId: number, input: GenerationInput) =>
+    post<GenerationRun>(`/api/semesters/${semesterId}/generation-runs`, input),
+  cancelGeneration: (runId: number) => send<GenerationRun>("POST", `/api/generation-runs/${runId}/cancel`),
   nonTeachingPeriods: (semesterId: number) =>
     get<NonTeachingPeriod[]>(`/api/semesters/${semesterId}/non-teaching-periods`),
   createNonTeachingPeriod: (semesterId: number, input: NonTeachingPeriodInput) =>

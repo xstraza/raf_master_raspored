@@ -13,7 +13,7 @@ const t = s.changeLog;
 const labels: Record<string, string> = t.fields;
 const DATES = new Set(["date", "original_date", "week_start", "from_date", "to_date", "start_date", "end_date"]);
 /** Identifikatori koji čitaocu ništa ne znače. Čas i semestar su već u zapisu. */
-const HIDDEN = new Set(["class_session_id", "semester_id", "from_semester_id"]);
+const HIDDEN = new Set(["class_session_id", "semester_id", "from_semester_id", "generation_run_id"]);
 
 /** "Nastavnik: izmena". Nepoznata vrsta se prikazuje kako je zapisana. */
 export function kindLabel(log: Pick<ChangeLog, "entity" | "action">): string {
@@ -52,6 +52,7 @@ function formatValue(key: string, value: unknown, context: LogContext, entity = 
   }
   if (typeof value === "string") {
     if (DATES.has(key)) return formatDate(value);
+    if (key === "status" && value in s.generation.statuses) return s.generation.statuses[value as keyof typeof s.generation.statuses];
     if (key === "title" && entity === "teacher" && value in s.teachers.titles) return s.teachers.titles[value as keyof typeof s.teachers.titles];
   }
   return String(value);

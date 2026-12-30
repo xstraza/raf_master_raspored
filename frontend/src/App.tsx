@@ -7,6 +7,7 @@ import ChangeLogPage from "./pages/ChangeLogPage";
 import ChangesPage from "./pages/ChangesPage";
 import CoursesPage from "./pages/CoursesPage";
 import EventsPage from "./pages/EventsPage";
+import GenerationPage from "./pages/GenerationPage";
 import GroupsPage from "./pages/GroupsPage";
 import HomePage from "./pages/HomePage";
 import ProgramsPage from "./pages/ProgramsPage";
@@ -29,6 +30,7 @@ export default function App() {
           <Route path="raspodela" element={<AllocationsPage />} />
           <Route path="dostupnost" element={<AvailabilityPage />} />
           <Route path="pravila" element={<RulesPage />} />
+          <Route path="generisanje" element={<GenerationPage />} />
           <Route path="raspored" element={<SchedulePage />} />
           <Route path="otkazani-casovi" element={<ChangesPage />} />
           <Route path="dogadjaji" element={<EventsPage />} />
