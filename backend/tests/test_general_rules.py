@@ -186,6 +186,7 @@ def test_rule_without_an_instance_applies_in_its_default_form():
         ("teaching_day", 6, None),
         ("daily_limit", 2, None),
         ("lecture_first", 1, None),
+        ("time_of_day", 0, None),
     ]
     assert constraints[4].parameters == {"enabled": True, "group_limit": 8, "teacher_limit": 6}
 
@@ -211,14 +212,24 @@ def test_semester_has_every_rule_in_its_default_form(client, winter):
         ("teaching_day", "Nastavni dan", True, 6, 6),
         ("daily_limit", "Dnevna granica", True, 2, 2),
         ("lecture_first", "Predavanje pre vežbi", True, 1, 1),
+        ("time_of_day", "Doba dana", True, 0, 0),
     ]
-    assert [r["parameters"] for r in rules] == [{}, {}, {}, {"group_limit": 8, "teacher_limit": 6}, {}]
+    assert [r["parameters"] for r in rules] == [
+        {},
+        {},
+        {},
+        {"group_limit": 8, "teacher_limit": 6},
+        {},
+        {"early_until": 0, "late_from": 9},
+    ]
 
 
 def test_default_rules_are_part_of_the_score(client, version):
     result = client.get(f"/api/schedule-versions/{version.id}/evaluation").json()
 
-    assert {v["kind"] for v in result["violations"]} == {"teaching_day"}
+    # Kasni termini se broje, ali sa težinom 0 ne ulaze u ocenu.
+    assert {v["kind"] for v in result["violations"]} == {"teaching_day", "late_slot"}
+    assert {v["penalty"] for v in result["violations"] if v["kind"] == "late_slot"} == {0}
     assert (result["score"], result["hard_violations"]) == ((5 + 9) * 6, 0)
     assert sum(own["score"] for own in result["teachers"]) == 5 * 6
 
@@ -258,7 +269,7 @@ def test_daily_limits_can_be_changed(client, winter):
 @pytest.mark.parametrize(
     "body",
     [
-        {"enabled": True, "weight": 0},
+        {"enabled": True, "weight": -1},
         {"enabled": True, "weight": 101},
         {"enabled": True, "weight": 3, "parameters": {"group_limit": 0}},
         {"enabled": True, "weight": 3, "parameters": {"nepoznat": 1}},
@@ -291,6 +302,71 @@ def test_change_of_a_rule_is_recorded_once(client, session, winter):
 
 
 def test_every_general_type_has_a_default_and_a_reason_for_each_kind():
-    assert [kind.name for kind in general.TYPES] == ["teacher_gaps", "group_gaps", "teaching_day", "daily_limit", "lecture_first"]
+    assert [kind.name for kind in general.TYPES] == [
+        "teacher_gaps",
+        "group_gaps",
+        "teaching_day",
+        "daily_limit",
+        "lecture_first",
+        "time_of_day",
+    ]
     assert all(kind.is_general and kind.reasons for kind in general.TYPES)
     assert not TYPES["time_window"].is_general
+
+
+# Doba dana
+
+
+def time_of_day(weight: int = 2, **parameters):
+    spec = ConstraintSpec(id=None, type="time_of_day", parameters={"enabled": True, **parameters}, weight=weight)
+    return general.time_of_day_rule([spec])
+
+
+def day_part(rule, start: int, duration: int) -> list[tuple[str, int, int]]:
+    cls = ClassSpec(id=1, teacher_id=1, group_ids=(1,), duration=duration)
+    return [(finding.kind, finding.slots, finding.penalty) for finding in rule(cls, Spot(0, start, 1))]
+
+
+def test_time_of_day_counts_the_slots_of_a_class_in_the_late_part_of_the_day():
+    rule = time_of_day(late_from=9)
+
+    assert day_part(rule, 6, 3) == []
+    assert day_part(rule, 7, 3) == [("late_slot", 1, 2)]
+    assert day_part(rule, 9, 3) == [("late_slot", 3, 6)]
+
+
+def test_time_of_day_counts_the_slots_of_a_class_in_the_early_part_of_the_day():
+    rule = time_of_day(early_until=2, late_from=24)
+
+    assert day_part(rule, 0, 3) == [("early_slot", 2, 4)]
+    assert day_part(rule, 1, 3) == [("early_slot", 1, 2)]
+    assert day_part(rule, 2, 3) == []
+
+
+def test_time_of_day_can_count_both_ends_of_one_class():
+    assert day_part(time_of_day(early_until=1, late_from=3), 0, 4) == [("early_slot", 1, 2), ("late_slot", 1, 2)]
+
+
+def test_time_of_day_with_weight_zero_counts_without_a_penalty():
+    assert day_part(time_of_day(weight=0, late_from=9), 10, 2) == [("late_slot", 2, 0)]
+
+
+def test_time_of_day_turned_off_finds_nothing():
+    spec = ConstraintSpec(id=None, type="time_of_day", parameters={"enabled": False, "late_from": 0}, weight=5)
+
+    assert day_part(general.time_of_day_rule([spec]), 0, 3) == []
+
+
+def test_weight_zero_is_stored_and_a_weighted_time_of_day_enters_the_score(client, version, winter):
+    before = score(client, version)
+    zero = client.put(f"/api/semesters/{winter.id}/rules/time_of_day", json={"enabled": True, "weight": 0})
+    assert (zero.status_code, zero.json()["weight"]) == (200, 0)
+    assert score(client, version) == before
+
+    # Kompajleri su petkom u slotovima 10 i 11: dva kasna slota.
+    weighted = client.put(
+        f"/api/semesters/{winter.id}/rules/time_of_day",
+        json={"enabled": True, "weight": 3, "parameters": {"early_until": 0, "late_from": 9}},
+    )
+    assert weighted.status_code == 200
+    assert score(client, version) == before + 2 * 3

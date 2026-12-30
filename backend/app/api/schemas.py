@@ -500,7 +500,8 @@ class RuleOut(BaseModel):
 
 class RuleIn(BaseModel):
     enabled: bool
-    weight: int = Field(ge=1, le=100)
+    # Sa težinom 0 se pravilo broji, ali ne utiče na ocenu.
+    weight: int = Field(ge=0, le=100)
     parameters: dict[str, int] = Field(default_factory=dict, max_length=10)
 
 

@@ -130,10 +130,13 @@ Katalog:
 | Nastavni dan | meko | 6 | danu u kom nastavnik ili grupa ima bar jedan čas |
 | Dnevna granica: 8 slotova za grupu, 6 za nastavnika | meko | 2 | slotu preko granice |
 | Vežbe pre predavanja iz istog predmeta u nedelji | meko | 1 | paru grupe i predmeta |
+| Doba dana: rani slotovi pre zadatog rednog broja, kasni od zadatog | meko | 0 | slotu časa u ranom ili kasnom delu dana |
 
 - Pravila o pauzama, nastavnim danima, dnevnoj granici i redosledu predavanja i vežbi imaju po jedan primerak u semestru i važe za sve nastavnike i grupe.
 - Kazne u tabeli su početne težine. Menjaju se na stranici podešavanja semestra i doteruju prema rasporedima koje generator napravi.
 - Kazne su linearne: pauza od tri slota košta tri puta više od pauze od jednog.
+- Težina je od 0 do 100. Pravilo sa težinom 0 se broji i prikazuje uz ocenu, ali ne utiče na ocenu ni na generator.
+- Doba dana u početnom obliku broji kao kasne slotove od desetog u danu (redni broj 9, od 18:15), a rane ne broji. Težina je 0 dok se ne odluči da li raspored treba da teži jutru ili večeri.
 - Ravnomerno opterećenje po danima nije u katalogu. Postojeći raspored ide u suprotnom smeru, i fakultet to želi: nastava je zbijena u manje dana, pa većina grupa ima slobodan dan.
 - Vreme za prelazak između zgrada se ne ograničava. U postojećem rasporedu je prelazak između dva uzastopna časa uobičajen, a svaki slot ima pauzu od 15 minuta.
 
@@ -679,7 +682,7 @@ Težine nisu menjane. Šta generator plaća za bolju ocenu, na pokretanju sa sem
 - časova koji se završavaju posle 18:15 je 83, a u postojećem rasporedu 55. Časova koji počinju u 9:15 je 31, a u postojećem 79;
 - parova nastavnika i dana sa nastavom je 180 prema 252, a parova grupe i dana 232 prema 302.
 
-Generator, dakle, smanjuje broj nastavnih dana i pauze tako što nastavu pomera ka večeri, jer nijedno pravilo ne razlikuje jutarnji termin od večernjeg. Da li je to prihvatljivo i da li treba pravilo za kasne termine, odlučuje se pregledom generisanog rasporeda (#125).
+Generator, dakle, smanjuje broj nastavnih dana i pauze tako što nastavu pomera ka večeri, jer nijedno pravilo ne razlikuje jutarnji termin od večernjeg. Zato je dodato pravilo „Doba dana”, za sada sa težinom 0: kasni termini se broje uz ocenu, a smer i težina se određuju pregledom generisanog rasporeda (#125).
 
 Pitanja o prevođenju prioriteta u težinu, normalizaciji kazne po opterećenju i koeficijentu pravila „tesno” (#94) ostaju otvorena dok dostupnost ne bude uneta za više nastavnika: želje jednog nastavnika nose 15 do 24 od oko 2700 poena, pa se na njima ništa ne vidi.
 
