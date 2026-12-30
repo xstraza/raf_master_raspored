@@ -1,7 +1,8 @@
-"""Pravila za ceo raspored: pauze, nastavni dani, dnevna granica i redosled predavanja i vežbi.
+"""Pravila za ceo raspored: pauze, nastavni dani, dnevna granica, redosled predavanja i vežbi i doba dana.
 
 Ne unose se po osobi. Svako ima najviše jedan primerak u semestru, koji važi za sve nastavnike
-i grupe, a dok ga korisnik ne unese važi sa početnom težinom. Kazne su linearne.
+i grupe, a dok ga korisnik ne unese važi sa početnom težinom. Kazne su linearne. Pravilo sa
+težinom 0 se broji i prikazuje, ali ne utiče na ocenu ni na generator.
 """
 
 from collections.abc import Sequence
@@ -9,22 +10,34 @@ from collections.abc import Sequence
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy.orm import Session
 
-from app.constraints.catalog import GROUP, TEACHER, ConstraintType, DayRule, Finding, InvalidConstraint, PairRule
+from app.constraints.catalog import (
+    GROUP,
+    TEACHER,
+    ConstraintType,
+    DayRule,
+    Finding,
+    InvalidConstraint,
+    PairRule,
+    PlacementRule,
+)
 from app.models import Semester
-from app.scheduling.problem import ConstraintSpec
+from app.scheduling.problem import ClassSpec, ConstraintSpec, Spot
 
-WEIGHTS = range(1, 101)
+WEIGHTS = range(0, 101)
 
 TEACHER_GAPS = "teacher_gaps"
 GROUP_GAPS = "group_gaps"
 TEACHING_DAY = "teaching_day"
 DAILY_LIMIT = "daily_limit"
 LECTURE_FIRST = "lecture_first"
+TIME_OF_DAY = "time_of_day"
 
 # Vrste prekršaja. Nastavni dan i dnevna granica nose naziv svog tipa.
 TEACHER_GAP = "teacher_gap"
 GROUP_GAP = "group_gap"
 EXERCISE_BEFORE_LECTURE = "exercise_before_lecture"
+EARLY_SLOT = "early_slot"
+LATE_SLOT = "late_slot"
 
 
 class Parameters(BaseModel):
@@ -37,6 +50,13 @@ class LimitParameters(Parameters):
     # Najviše slotova nastave u danu bez kazne.
     group_limit: int = Field(default=8, ge=1, le=24)
     teacher_limit: int = Field(default=6, ge=1, le=24)
+
+
+class TimeOfDayParameters(Parameters):
+    # Slotovi pre ovog rednog broja su rani. Nula znači da nijedan nije.
+    early_until: int = Field(default=0, ge=0, le=24)
+    # Slotovi od ovog rednog broja su kasni. Broj slotova u danu ili veći znači da nijedan nije.
+    late_from: int = Field(default=9, ge=0, le=24)
 
 
 def checker(model: type[Parameters]):
@@ -127,6 +147,23 @@ def lecture_first_rule(constraints: Sequence[ConstraintSpec]) -> PairRule:
 
     return rule
 
+def time_of_day_rule(constraints: Sequence[ConstraintSpec]) -> PlacementRule:
+    """Svaki slot časa u ranom ili kasnom delu dana košta težinu pravila."""
+    constraint = active(constraints)
+    limits = None if constraint is None else TimeOfDayParameters.model_validate(dict(constraint.parameters))
+
+    def rule(cls: ClassSpec, spot: Spot) -> list[Finding]:
+        if constraint is None:
+            return []
+        end = spot.start_slot + cls.duration
+        early = max(0, min(end, limits.early_until) - spot.start_slot)
+        late = max(0, end - max(spot.start_slot, limits.late_from))
+        found = [(EARLY_SLOT, early), (LATE_SLOT, late)]
+        return [soft(constraint, kind, slots) for kind, slots in found if slots]
+
+    return rule
+
+
 TYPES = (
     ConstraintType(
         name=TEACHER_GAPS,
@@ -172,5 +209,15 @@ TYPES = (
         pair_rule=lecture_first_rule,
         default_weight=1,
         default_parameters=Parameters().model_dump(),
+    ),
+    ConstraintType(
+        name=TIME_OF_DAY,
+        label="Doba dana",
+        check=checker(TimeOfDayParameters),
+        reasons={EARLY_SLOT: "Čas je u ranom terminu.", LATE_SLOT: "Čas je u kasnom terminu."},
+        placement_rule=time_of_day_rule,
+        # Za sada se samo broji: nije odlučeno da li raspored treba da teži jutru ili večeri.
+        default_weight=0,
+        default_parameters=TimeOfDayParameters().model_dump(),
     ),
 )

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { api, ApiError, type Rule, type RuleInput, type Semester } from "../api";
-import { draftOf, isChanged, isValid, LIMIT, WEIGHT } from "../rules";
+import { draftOf, isChanged, isValid, limitOf, WEIGHT } from "../rules";
 import { s } from "../strings";
 import { useLoad } from "../useLoad";
 
@@ -55,8 +55,8 @@ function RuleRow({ semester, rule, onSaved }: { semester: Semester; rule: Rule; 
             {limits[key] ?? key}{" "}
             <input
               type="number"
-              min={LIMIT.min}
-              max={LIMIT.max}
+              min={limitOf(key).min}
+              max={limitOf(key).max}
               value={Number.isNaN(draft.parameters[key]) ? "" : draft.parameters[key]}
               onChange={(event) =>
                 setDraft({ ...draft, parameters: { ...draft.parameters, [key]: event.target.valueAsNumber } })
