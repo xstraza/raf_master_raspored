@@ -150,6 +150,7 @@ function Block({
   unavailable = false,
   onGrab,
   onCancel,
+  onLock,
 }: {
   item: Positioned;
   mode: Mode;
@@ -163,13 +164,18 @@ function Block({
   onGrab?: (event: ReactPointerEvent<HTMLElement>, placement: Placement) => void;
   /** Bez ovoga termin ne može da se otkaže. */
   onCancel?: (placement: Placement) => void;
+  /** Bez ovoga smeštaj ne može da se zaključa ni otključa. */
+  onLock?: (placement: Placement) => void;
 }) {
   const { placement, lane, lanes } = item;
   const link = useScheduleLink();
   const color = colorStyle(colorKey(placement));
+  // Zaključan čas se ne prevlači dok se ne otključa.
+  const grabbable = onGrab && !ghost && !placement.locked;
+  const lockLabel = placement.locked ? s.schedule.lock.unlock : s.schedule.lock.lock;
   return (
     <article
-      className={`block ${placement.class_type} ${ghost ? "ghost" : color.className}${onGrab && !ghost ? " movable" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}${unavailable && !ghost ? " unavailable" : ""}`}
+      className={`block ${placement.class_type} ${ghost ? "ghost" : color.className}${grabbable ? " movable" : ""}${placement.locked && !ghost ? " locked" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}${unavailable && !ghost ? " unavailable" : ""}`}
       style={
         {
           ...(ghost ? {} : color.style),
@@ -179,8 +185,27 @@ function Block({
           width: `${100 / lanes}%`,
         } as CSSProperties
       }
-      onPointerDown={onGrab && !ghost ? (event) => onGrab(event, placement) : undefined}
+      onPointerDown={grabbable ? (event) => onGrab(event, placement) : undefined}
     >
+      {onLock && !ghost && (
+        <button
+          type="button"
+          className="block-lock"
+          title={lockLabel}
+          aria-label={lockLabel}
+          aria-pressed={placement.locked}
+          // Dugme nije deo prevlačenja časa.
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={() => onLock(placement)}
+        >
+          {placement.locked ? s.schedule.lock.lockedMark : s.schedule.lock.unlockedMark}
+        </button>
+      )}
+      {!onLock && placement.locked && !ghost && (
+        <span className="block-lock shown" title={s.schedule.lock.locked}>
+          {s.schedule.lock.lockedMark}
+        </span>
+      )}
       {onCancel && !ghost && (
         <button
           type="button"
@@ -271,6 +296,7 @@ function Grid({
   activeEventId = null,
   onEventClick,
   onCancel,
+  onLock,
   mode,
   selectedId,
   windows,
@@ -294,6 +320,8 @@ function Grid({
   activeEventId?: number | null;
   onEventClick?: (event: Event) => void;
   onCancel?: (placement: Placement) => void;
+  /** Zaključava ili otključava smeštaj. Postoji samo u tipskoj nedelji verzije koja se menja. */
+  onLock?: (placement: Placement) => void;
   mode: Mode;
   selectedId: number;
   /** Dostupnost po nastavniku, u tipskoj nedelji. Senči mrežu i označava časove u terminu „ne može”. */
@@ -543,6 +571,7 @@ function Grid({
               unavailable={inUnavailable(item.placement)}
               onGrab={onMove && grab}
               onCancel={onCancel}
+              onLock={onLock}
             />
           ))}
           {events
@@ -786,6 +815,18 @@ export default function SchedulePage() {
     if (error) throw new ApiError(409, error, false);
     remember(roomChoice.placement);
     setRoomChoice(null);
+  }
+
+  /** Zaključava ili otključava smeštaj i čuva odmah. */
+  async function toggleLock(placement: Placement) {
+    setMoveError(null);
+    setMoveWarning(null);
+    try {
+      const saved = await api.setPlacementLock(placement.id, !placement.locked);
+      setMoved((previous) => ({ ...previous, [saved.id]: saved }));
+    } catch (error) {
+      setMoveError(error instanceof ApiError && error.message ? error.message : s.schedule.lock.error);
+    }
   }
 
   async function undo() {
@@ -1254,6 +1295,7 @@ export default function SchedulePage() {
         </p>
       )}
       {movable && <p className="message">{week === null ? s.schedule.dragHint : s.schedule.makeup.dragHint}</p>}
+      {week === null && editable && <p className="message">{s.schedule.lock.hint}</p>}
       {mode === "ucionica" && week !== null && <p className="message">{s.schedule.events.paintHint}</p>}
       <Legend placements={placements} />
       {mode === "nastavnik" && (windows.get(selectedId)?.size ?? 0) > 0 && (
@@ -1280,6 +1322,7 @@ export default function SchedulePage() {
         activeEventId={activeEventId}
         onEventClick={openEvent}
         onCancel={cancelOrRemove}
+        onLock={week === null && editable ? toggleLock : undefined}
         blockers={blockers}
         tray={schedule.data.pending
           .map(waiting)

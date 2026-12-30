@@ -206,7 +206,7 @@ Vremenski prozori učionica i grupa:
 - Posle svakog pomeranja sistem odmah prikazuje prekršena tvrda ograničenja kao greške na času i u spisku za celu verziju, a meka kao promenu ukupne ocene.
 - Uz verziju u tipskoj nedelji stoji njena ocena i broj tvrdih prekršaja, razloženi po pravilu: koliko puta je pravilo prekršeno, koliko jedinica broji i kolika je kazna. Tako se ručni i generisani raspored porede pravilo po pravilo.
 - Dok korisnik drži čas, mreža pokazuje koji termini su slobodni, a koji bi napravili konflikt.
-- Korisnik može da zaključa smeštaj.
+- Korisnik može da zaključa i otključa smeštaj, katancem u uglu časa u prikazu po grupi, nastavniku ili učionici. Zaključan čas ostaje na svom mestu: generator ga ne pomera, a ručno pomeranje se odbija dok se ne otključa. Zaključavanje se upisuje u evidenciju izmena.
 - Verzija sa prekršenim tvrdim ograničenjem ili neraspoređenim časom ne može da se označi kao konačna.
 - Sve ovo važi za tipsku nedelju, dok semestar nije pokrenut. Posle pokretanja se konačna verzija ne menja, a pomeranja idu kroz izmene termina i trajna pomeranja (odeljak 4.8).
 

@@ -142,14 +142,20 @@ function Bar({
   const link = useScheduleLink();
   const color = colorStyle(colorKey(placement));
   const groups = placement.student_groups.map((group) => group.name).join(", ");
+  // Zaključan čas se ne prevlači. Zaključava se i otključava u prikazu po grupi, nastavniku ili učionici.
+  const grabbable = onGrab && !placement.locked;
   return (
     <article
-      className={`bar ${placement.class_type} ${color.className}${faded ? " faded" : ""}${onGrab ? " movable" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}`}
+      className={`bar ${placement.class_type} ${color.className}${faded ? " faded" : ""}${grabbable ? " movable" : ""}${placement.locked ? " locked" : ""}${dragged ? " dragged" : ""}${placement.change_id !== null ? " makeup" : ""}`}
       style={{ ...color.style, gridColumn: `${placement.start_slot + 1} / span ${placement.duration_slots}` }}
-      onPointerDown={onGrab && ((event) => onGrab(event, placement))}
+      onPointerDown={grabbable ? (event) => onGrab(event, placement) : undefined}
+      title={placement.locked ? s.schedule.lock.locked : undefined}
     >
       <span className="bar-text">
-        <strong>{placement.course.name}</strong>
+        <strong>
+          {placement.locked && `${s.schedule.lock.lockedMark} `}
+          {placement.course.name}
+        </strong>
         <span>
           {groups} · {placement.teacher.last_name}
         </span>
