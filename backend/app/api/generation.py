@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import audit
+from app.api.availability import teachers_with_errors
 from app.api.errors import Conflict, count, get_or_404
 from app.api.schemas import GenerationRunIn, GenerationRunOut, GenerationRunsOut
 from app.config import settings
@@ -19,6 +20,19 @@ MAX_SEED = 2**31 - 1
 # Koliko pokretanja spisak vraća, najnovija prva.
 LISTED = 100
 ACTIVE = (GenerationStatus.QUEUED, GenerationStatus.RUNNING)
+# Koliko nastavnika poruka o grešci provere izvodljivosti navodi poimence.
+NAMED_TEACHERS = 5
+
+
+def infeasible_message(teachers: list[str]) -> str:
+    """Poruka koja navodi nastavnike sa greškom provere izvodljivosti."""
+    named = ", ".join(teachers[:NAMED_TEACHERS])
+    more = len(teachers) - NAMED_TEACHERS
+    listed = f"{named} i još {more}" if more > 0 else named
+    return (
+        f"Dostupnost ne ostavlja mesta za časove ovih nastavnika: {listed}. "
+        "Ispravite dostupnost na stranici „Dostupnost”, pa pokrenite ponovo."
+    )
 
 
 @router.post(
@@ -36,6 +50,9 @@ def request_generation(semester_id: int, data: GenerationRunIn, session: Session
         raise Conflict("Nema učionica u koje bi generator rasporedio časove.")
     if count(session, GenerationRun, GenerationRun.status == GenerationStatus.QUEUED) >= settings.generation_queue_limit:
         raise Conflict("Previše pokretanja već čeka. Sačekajte da se neko završi ili ga prekinite.")
+    blocked = teachers_with_errors(session, semester_id)
+    if blocked:
+        raise Conflict(infeasible_message(blocked))
     base = None
     if data.base_version_id is not None:
         base = session.get(ScheduleVersion, data.base_version_id)
