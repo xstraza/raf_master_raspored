@@ -74,10 +74,14 @@ export function outcomeLabel(run: Pick<GenerationRun, "status" | "result" | "err
   return run.result.unplaced.length === 0 ? score : `${score} · ${t.unplaced(run.result.unplaced.length)}`;
 }
 
+/** Naziv vrste prekršaja za korisnika. Nepoznata vrsta se prikazuje kako je zapisana. */
+export function ruleLabel(kind: string): string {
+  return (t.rules as Record<string, string>)[kind] ?? kind;
+}
+
 /** Kazne po pravilu, najveća prva, sa nazivom pravila. */
 export function ruleRows(result: NonNullable<GenerationRun["result"]>): { label: string; units: number; penalty: number }[] {
-  const labels: Record<string, string> = t.rules;
   return Object.entries(result.rules)
-    .map(([kind, rule]) => ({ label: labels[kind] ?? kind, units: rule.units, penalty: rule.penalty }))
+    .map(([kind, rule]) => ({ label: ruleLabel(kind), units: rule.units, penalty: rule.penalty }))
     .sort((a, b) => b.penalty - a.penalty || a.label.localeCompare(b.label));
 }

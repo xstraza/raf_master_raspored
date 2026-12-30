@@ -8,6 +8,7 @@ import {
   limitSeconds,
   outcomeLabel,
   progressLabel,
+  ruleLabel,
   ruleRows,
   seedOf,
 } from "./generation";
@@ -174,5 +175,13 @@ describe("ruleRows", () => {
       { label: "nepoznato", units: 1, penalty: 24 },
       { label: "Van termina „želi”", units: 8, penalty: 24 },
     ]);
+  });
+});
+
+describe("ruleLabel", () => {
+  it("imenuje meka i tvrda pravila, a nepoznato ostavlja kako je zapisano", () => {
+    expect(ruleLabel("teaching_day")).toBe("Nastavni dani");
+    expect(ruleLabel("room_overlap")).toBe("Dva časa u istoj učionici");
+    expect(ruleLabel("nesto_novo")).toBe("nesto_novo");
   });
 });

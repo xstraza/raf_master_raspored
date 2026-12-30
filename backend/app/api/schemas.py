@@ -576,11 +576,25 @@ class TeacherScoreOut(BaseModel):
     hard_violations: int
 
 
+class RuleScoreOut(ApiModel):
+    """Zbir prekršaja jedne vrste."""
+
+    kind: str
+    is_hard: bool
+    # Koliko puta je pravilo prekršeno.
+    violations: int
+    # Koliko jedinica pravilo broji: slotova, dana ili parova grupe i predmeta.
+    units: int
+    penalty: int
+
+
 class EvaluationOut(BaseModel):
     """Ocena verzije rasporeda. Manja je bolja, a tvrdi prekršaji se broje posebno."""
 
     score: int
     hard_violations: int
+    # Ocena po vrsti prekršaja: prvo tvrdi, pa meki od najveće kazne. Vrste bez prekršaja nisu navedene.
+    rules: list[RuleScoreOut]
     violations: list[ViolationOut]
     # Samo nastavnici koji imaju bar jedan prekršaj.
     teachers: list[TeacherScoreOut]

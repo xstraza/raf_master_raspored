@@ -202,6 +202,7 @@ Vremenski prozori učionica i grupa:
 - Čas se pomera prevlačenjem u prikazu po grupi i po nastavniku. Termin u kom je nastavnik ili neka grupa časa već zauzeta se odbija. Ako je u novom terminu zauzeta samo učionica, korisnik bira jednu od slobodnih učionica. Pomeranje se odmah čuva i može da se poništi. *Prvi korak, dok ne postoji evaluator.*
 - Svako ručno pomeranje se upisuje u evidenciju izmena sa starim i novim terminom i učionicom.
 - Posle svakog pomeranja sistem odmah prikazuje prekršena tvrda ograničenja kao greške na času i u spisku za celu verziju, a meka kao promenu ukupne ocene.
+- Uz verziju u tipskoj nedelji stoji njena ocena i broj tvrdih prekršaja, razloženi po pravilu: koliko puta je pravilo prekršeno, koliko jedinica broji i kolika je kazna. Tako se ručni i generisani raspored porede pravilo po pravilo.
 - Dok korisnik drži čas, mreža pokazuje koji termini su slobodni, a koji bi napravili konflikt.
 - Korisnik može da zaključa smeštaj.
 - Verzija sa prekršenim tvrdim ograničenjem ili neraspoređenim časom ne može da se označi kao konačna.

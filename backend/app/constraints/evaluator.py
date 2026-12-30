@@ -19,8 +19,32 @@ from app.scheduling.problem import Problem, Schedule, course_pairs
 
 
 @dataclass(frozen=True)
+class RuleScore:
+    """Zbir prekršaja jedne vrste u rasporedu."""
+
+    kind: str
+    is_hard: bool
+    # Koliko puta je pravilo prekršeno.
+    violations: int
+    # Koliko jedinica pravilo broji: slotova, dana ili parova grupe i predmeta.
+    units: int
+    penalty: int
+
+
+@dataclass(frozen=True)
 class Evaluation:
     violations: list[Violation]
+
+    def by_rule(self) -> list[RuleScore]:
+        """Ocena razložena po vrsti prekršaja: prvo tvrdi, pa meki od najveće kazne."""
+        totals: dict[tuple[str, bool], list[int]] = {}
+        for violation in self.violations:
+            total = totals.setdefault((violation.kind, violation.is_hard), [0, 0, 0])
+            total[0] += 1
+            total[1] += violation.slots
+            total[2] += violation.penalty
+        rows = [RuleScore(kind, is_hard, *total) for (kind, is_hard), total in totals.items()]
+        return sorted(rows, key=lambda row: (not row.is_hard, -row.penalty, row.kind))
 
     @property
     def score(self) -> int:
