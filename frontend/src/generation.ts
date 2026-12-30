@@ -74,6 +74,26 @@ export function outcomeLabel(run: Pick<GenerationRun, "status" | "result" | "err
   return run.result.unplaced.length === 0 ? score : `${score} · ${t.unplaced(run.result.unplaced.length)}`;
 }
 
+/** „Trenutni raspored · doradi” za pokretanje sa polaznom verzijom, ili ništa bez nje. */
+export function baseLabel(settings: GenerationRun["settings"]): string | null {
+  if (settings.base_version_id === null) return null;
+  return t.baseOf(settings.base_version_name ?? t.deletedBase, t.modes[settings.mode].toLowerCase());
+}
+
+/**
+ * Redovi poređenja sa polaznom verzijom: njena ocena i broj časova koji su ostali zaključani.
+ * Prazno za pokretanje bez polazne verzije.
+ */
+export function comparison(result: NonNullable<GenerationRun["result"]>): string[] {
+  const lines: string[] = [];
+  if (result.base) {
+    const score = t.baseScore(result.base.score);
+    lines.push(result.base.hard_violations > 0 ? `${score} · ${t.baseHard(result.base.hard_violations)}` : score);
+  }
+  if (result.locked) lines.push(t.kept(result.locked));
+  return lines;
+}
+
 /** Naziv vrste prekršaja za korisnika. Nepoznata vrsta se prikazuje kako je zapisana. */
 export function ruleLabel(kind: string): string {
   return (t.rules as Record<string, string>)[kind] ?? kind;

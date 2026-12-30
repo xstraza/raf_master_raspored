@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 
-import { api, ApiError, type GenerationRun, type Semester } from "../api";
+import { api, ApiError, type GenerationMode, type GenerationRun, type Semester } from "../api";
 import { formatMoment } from "../changeLog";
 import { Field } from "../components";
 import {
+  baseLabel,
+  comparison,
   isActive,
   LIMIT,
   limitSeconds,
@@ -16,7 +18,7 @@ import {
 } from "../generation";
 import { s } from "../strings";
 import { useLoad } from "../useLoad";
-import { VERSION_PARAM } from "../versions";
+import { VERSION_PARAM, versionLabel } from "../versions";
 
 const t = s.generation;
 /** Koliko često se spisak čita dok neko pokretanje čeka ili traje, u milisekundama. */
@@ -26,6 +28,13 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
   const [minutes, setMinutes] = useState(Math.floor(LIMIT.default / 60));
   const [seconds, setSeconds] = useState(LIMIT.default % 60);
   const [seedText, setSeedText] = useState("");
+  const versions = useLoad(() => api.scheduleVersions(semester.id), [semester.id]);
+  // Stranica „Raspored” šalje ovamo sa izabranom verzijom u adresi.
+  const [params] = useSearchParams();
+  const [chosenBase, setChosenBase] = useState<string>(params.get(VERSION_PARAM) ?? "");
+  const [mode, setMode] = useState<GenerationMode>("scratch");
+  // Izbor važi samo ako je to verzija ovog semestra.
+  const base = versions.data?.find((version) => String(version.id) === chosenBase) ?? null;
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const limit = limitSeconds(minutes, seconds);
@@ -38,7 +47,11 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
     setSending(true);
     setError(null);
     try {
-      await api.requestGeneration(semester.id, seed === null ? { time_limit_seconds: limit } : { time_limit_seconds: limit, seed });
+      await api.requestGeneration(semester.id, {
+        time_limit_seconds: limit,
+        ...(seed === null ? {} : { seed }),
+        ...(base === null ? {} : { base_version_id: base.id, mode }),
+      });
       onStarted();
     } catch (caught) {
       setError(caught instanceof ApiError && caught.message ? caught.message : t.startError);
@@ -51,6 +64,24 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
   return (
     <form className="generation-form" onSubmit={start}>
       <div className="filters">
+        <Field label={t.base}>
+          <select value={base === null ? "" : String(base.id)} onChange={(event) => setChosenBase(event.target.value)}>
+            <option value="">{t.noBase}</option>
+            {(versions.data ?? []).map((version) => (
+              <option key={version.id} value={version.id}>
+                {versionLabel(version)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {base !== null && (
+          <Field label={t.mode}>
+            <select value={mode} onChange={(event) => setMode(event.target.value as GenerationMode)}>
+              <option value="scratch">{t.modes.scratch}</option>
+              <option value="improve">{t.modes.improve}</option>
+            </select>
+          </Field>
+        )}
         <Field label={t.limit}>
           <span className="duration">
             <input
@@ -77,6 +108,7 @@ function StartForm({ semester, onStarted }: { semester: Semester; onStarted: () 
           {t.start}
         </button>
       </div>
+      <p className="hint">{base === null ? t.noBaseHint : t.modeHints[mode]}</p>
       <p className="hint">{t.limitHint}</p>
       <details>
         <summary>{t.advanced}</summary>
@@ -111,6 +143,11 @@ function Outcome({ run }: { run: GenerationRun }) {
       ) : (
         <span className="hint">{t.versionDeleted}</span>
       )}
+      {comparison(result).map((line) => (
+        <div key={line} className="hint">
+          {line}
+        </div>
+      ))}
       {result.unplaced.length > 0 && (
         <details>
           <summary>{t.unplacedTitle(result.unplaced.length)}</summary>
@@ -214,6 +251,7 @@ export default function GenerationPage() {
               <th>{t.status}</th>
               <th>{t.time}</th>
               <th className="number">{t.seed}</th>
+              <th>{t.base}</th>
               <th>{t.outcome}</th>
               <th />
             </tr>
@@ -225,6 +263,7 @@ export default function GenerationPage() {
                 <td className={`run-status ${run.status}`}>{t.statuses[run.status]}</td>
                 <td className="moment">{progressLabel(run, clock, Math.max(now, clock.receivedAt))}</td>
                 <td className="number">{run.settings.seed}</td>
+                <td>{baseLabel(run.settings) ?? s.none}</td>
                 <td>
                   <Outcome run={run} />
                 </td>

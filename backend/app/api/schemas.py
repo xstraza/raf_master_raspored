@@ -631,13 +631,23 @@ class GenerationRunIn(BaseModel):
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
     # Najveći broj koraka pretrage. Uz njega isti ulaz i isto seme daju isti raspored.
     max_steps: int | None = Field(default=None, ge=1, le=100_000_000)
+    # Verzija čiji zaključani smeštaji ostaju na mestu. Bez nje se raspoređuju svi časovi.
+    base_version_id: int | None = None
+    # „Ispočetka” raspoređuje nezaključane časove iznova, a „doradi” kreće od smeštaja polazne verzije.
+    mode: Literal["scratch", "improve"] = "scratch"
+
+    @model_validator(mode="after")
+    def improve_needs_a_base_version(self):
+        if self.mode == "improve" and self.base_version_id is None:
+            raise ValueError("Režim „doradi” traži polaznu verziju.")
+        return self
 
 
 class GenerationRunOut(ApiModel):
     id: int
     semester_id: int
     status: GenerationStatus
-    # Vremensko ograničenje, seme, najveći broj koraka, režim i polazna verzija.
+    # Vremensko ograničenje, seme, najveći broj koraka, režim i polazna verzija sa nazivom u trenutku zahteva.
     settings: dict
     error_message: str | None
     # Ishod završenog pokretanja: potpun ili delimičan, neraspoređeni časovi i ocena pri upisu.

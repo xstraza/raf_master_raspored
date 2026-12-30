@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { GenerationRun } from "./api";
 import {
+  baseLabel,
+  comparison,
   elapsedSeconds,
   formatDuration,
   isActive,
@@ -183,5 +185,41 @@ describe("ruleLabel", () => {
     expect(ruleLabel("teaching_day")).toBe("Nastavni dani");
     expect(ruleLabel("room_overlap")).toBe("Dva časa u istoj učionici");
     expect(ruleLabel("nesto_novo")).toBe("nesto_novo");
+  });
+});
+
+describe("baseLabel", () => {
+  const settings = run().settings;
+
+  it("je prazan bez polazne verzije", () => {
+    expect(baseLabel(settings)).toBeNull();
+  });
+
+  it("navodi naziv polazne verzije i režim", () => {
+    const based = { ...settings, base_version_id: 4, base_version_name: "Trenutni raspored" };
+    expect(baseLabel(based)).toBe("Trenutni raspored · ispočetka");
+    expect(baseLabel({ ...based, mode: "improve" })).toBe("Trenutni raspored · doradi");
+  });
+
+  it("ne ostaje bez naziva kad ga pokretanje ne nosi", () => {
+    expect(baseLabel({ ...settings, base_version_id: 4 })).toBe("obrisana verzija · ispočetka");
+  });
+});
+
+describe("comparison", () => {
+  it("je prazno bez polazne verzije i za starija pokretanja", () => {
+    expect(comparison(result)).toEqual([]);
+    expect(comparison({ ...result, locked: 0, base: null })).toEqual([]);
+  });
+
+  it("navodi ocenu polazne verzije i broj zaključanih časova", () => {
+    const base = { placed: 376, score: 4083, hard_violations: 0 };
+    expect(comparison({ ...result, locked: 12, base })).toEqual(["Polazna verzija: ocena 4083", "Zaključanih časova: 12"]);
+    expect(comparison({ ...result, locked: 0, base })).toEqual(["Polazna verzija: ocena 4083"]);
+  });
+
+  it("navodi tvrde prekršaje polazne verzije kad ih ima", () => {
+    const base = { placed: 376, score: 4083, hard_violations: 3 };
+    expect(comparison({ ...result, locked: 0, base })).toEqual(["Polazna verzija: ocena 4083 · tvrdih prekršaja: 3"]);
   });
 });

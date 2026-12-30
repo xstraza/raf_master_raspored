@@ -1835,8 +1835,14 @@ table.generation-rules {
 .version-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.4rem;
   align-self: flex-end;
+}
+
+.version-actions a {
+  margin-left: 0.4rem;
+  font-size: 0.9rem;
 }
 
 /* Katanac u uglu časa: uvek se vidi na zaključanom, a na ostalima pod mišem. */

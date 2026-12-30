@@ -287,8 +287,10 @@ export type GenerationRun = {
     time_limit_seconds: number;
     seed: number;
     max_steps: number | null;
-    mode: string;
+    mode: GenerationMode;
     base_version_id: number | null;
+    /** Naziv polazne verzije u trenutku zahteva. Starija pokretanja ga nemaju. */
+    base_version_name?: string | null;
   };
   /** Poruka za korisnika kad pokretanje nije uspelo. */
   error_message: string | null;
@@ -301,6 +303,10 @@ export type GenerationRun = {
     hard_violations: number;
     /** Po vrsti prekršaja: zbir kazne i broj jedinica koje pravilo broji. */
     rules: Record<string, { penalty: number; units: number }>;
+    /** Koliko smeštaja je ostalo zaključano na mestu iz polazne verzije. Starija pokretanja ga nemaju. */
+    locked?: number;
+    /** Polazna verzija, ocenjena kad i ishod. Nema je bez polazne verzije. */
+    base?: { placed: number; score: number; hard_violations: number } | null;
   } | null;
   created_at: string;
   started_at: string | null;
@@ -312,7 +318,16 @@ export type GenerationRun = {
 /** Pokretanja semestra, najnovija prva, i vreme servera u trenutku odgovora. */
 export type GenerationRuns = { now: string; runs: GenerationRun[] };
 
-export type GenerationInput = { time_limit_seconds: number; seed?: number };
+/** „Ispočetka” raspoređuje nezaključane časove iznova, a „doradi” kreće od smeštaja polazne verzije. */
+export type GenerationMode = "scratch" | "improve";
+
+export type GenerationInput = {
+  time_limit_seconds: number;
+  seed?: number;
+  /** Verzija čiji zaključani smeštaji ostaju na mestu. Bez nje se raspoređuju svi časovi. */
+  base_version_id?: number;
+  mode?: GenerationMode;
+};
 
 /** Zapis evidencije izmena. `details` zavisi od vrste podatka i izmene. */
 export type ChangeLog = {

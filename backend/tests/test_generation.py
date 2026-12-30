@@ -73,7 +73,13 @@ def test_request_is_queued_with_defaults_and_a_chosen_seed(client, session, seme
     assert (body["started_at"], body["finished_at"], body["result"], body["schedule_version"]) == (None,) * 4
     stored = dict(body["settings"])
     assert 0 <= stored.pop("seed") <= 2**31 - 1
-    assert stored == {"time_limit_seconds": 60, "max_steps": None, "mode": "scratch", "base_version_id": None}
+    assert stored == {
+        "time_limit_seconds": 60,
+        "max_steps": None,
+        "mode": "scratch",
+        "base_version_id": None,
+        "base_version_name": None,
+    }
     (log,) = logs(session, "generation_run")
     assert (log.entity_id, log.action, log.academic_year) == (body["id"], "request", semester.academic_year)
     assert log.details == {"time_limit_seconds": 60, "seed": body["settings"]["seed"], "max_steps": None}
@@ -88,6 +94,7 @@ def test_request_keeps_the_given_settings(client, semester):
         "max_steps": 1000,
         "mode": "scratch",
         "base_version_id": None,
+        "base_version_name": None,
     }
 
 
@@ -101,6 +108,7 @@ def test_request_keeps_the_given_settings(client, semester):
         {"seed": 2**31},
         {"max_steps": 0},
         {"mode": "improve"},
+        {"mode": "ponovo"},
     ],
 )
 def test_request_outside_the_limits_is_rejected(client, session, semester, body):
@@ -483,3 +491,160 @@ def test_own_generator_runs_behind_the_worker(client, session, semester):
     run = run_of(session, run_id)
     assert run.status is GenerationStatus.DONE, run.error_message
     assert (run.result["outcome"], run.result["hard_violations"], run.result["placed"]) == ("complete", 0, 6)
+
+
+# Polazna verzija i režim
+
+
+def spots(version: ScheduleVersion) -> dict[int, tuple[int, int, int, bool]]:
+    return {p.class_session_id: (p.day, p.start_slot, p.room_id, p.locked) for p in version.placements}
+
+
+def lock(session: Session, version: ScheduleVersion, count: int) -> list[Placement]:
+    """Zaključava prvih nekoliko smeštaja verzije, po času."""
+    chosen = sorted(version.placements, key=lambda placement: placement.class_session_id)[:count]
+    for placement in chosen:
+        placement.locked = True
+    session.commit()
+    return chosen
+
+
+def test_request_keeps_the_base_version_and_the_mode(client, session, semester):
+    (final,) = versions(session)
+
+    body = request(client, semester, base_version_id=final.id, mode="improve").json()
+
+    stored = body["settings"]
+    assert (stored["mode"], stored["base_version_id"], stored["base_version_name"]) == (
+        "improve",
+        final.id,
+        "Trenutni raspored",
+    )
+    (log,) = logs(session, "generation_run")
+    assert (log.details["mode"], log.details["base_version"]) == ("improve", "Trenutni raspored")
+
+
+def test_base_version_must_exist_in_the_semester(client, session, semester):
+    other = Semester(
+        academic_year="2030/31",
+        term=semester.term,
+        days=semester.days,
+        first_slot_start=semester.first_slot_start,
+        slots_per_day=semester.slots_per_day,
+        slot_minutes=semester.slot_minutes,
+    )
+    foreign = ScheduleVersion(semester=other, name="Tuđa", origin=ScheduleOrigin.MANUAL)
+    session.add_all([other, foreign])
+    session.flush()
+
+    for version_id in (foreign.id, 999999):
+        response = request(client, semester, base_version_id=version_id)
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Verzija rasporeda ne postoji."
+    assert session.scalars(select(GenerationRun)).all() == []
+
+
+def test_from_scratch_keeps_only_the_locked_placements_of_the_base(client, session, semester):
+    (final,) = versions(session)
+    locked = {p.class_session_id: (p.day, p.start_slot, p.room_id) for p in lock(session, final, 2)}
+    before = spots(final)
+    run_id = queued(client, semester, base_version_id=final.id)
+    seen = []
+
+    def solver(problem, solve_settings, should_stop):
+        seen.append((solve_settings.mode, dict(problem.locked), dict(problem.initial)))
+        return fake.solve(problem, solve_settings)
+
+    worker.process_next(session, solver)
+
+    ((mode, given_locked, given_initial),) = seen
+    assert (mode, given_initial) == (Mode.SCRATCH, {})
+    assert {class_id: tuple(spot) for class_id, spot in given_locked.items()} == locked
+    run = run_of(session, run_id)
+    assert run.status is GenerationStatus.DONE, run.error_message
+    final, version = versions(session)
+    made = spots(version)
+    # Zaključani su na istom mestu i ostaju zaključani. Ostali nisu zaključani.
+    assert {class_id: spot[:3] for class_id, spot in made.items() if spot[3]} == locked
+    assert sorted(made) == class_ids(session)
+    # Polazna verzija se ne menja.
+    assert spots(final) == before
+    assert (run.result["locked"], run.result["placed"]) == (2, 6)
+    assert run.result["base"] == {
+        "placed": 6,
+        "score": client.get(f"/api/schedule-versions/{final.id}/evaluation").json()["score"],
+        "hard_violations": 0,
+    }
+
+
+def test_run_without_a_base_version_has_nothing_locked_and_nothing_to_compare(client, session, semester):
+    lock(session, versions(session)[0], 2)
+    run_id = queued(client, semester)
+
+    worker.process_next(session, fake.solve)
+
+    run = run_of(session, run_id)
+    assert (run.result["locked"], run.result["base"]) == (0, None)
+    assert not any(p.locked for p in versions(session)[-1].placements)
+
+
+def test_improve_starts_from_the_base_and_is_not_worse(client, session, semester):
+    (final,) = versions(session)
+    locked = {p.class_session_id for p in lock(session, final, 1)}
+    before = spots(final)
+    run_id = queued(client, semester, base_version_id=final.id, mode="improve", seed=5, max_steps=3000)
+    seen = []
+
+    def solver(problem, solve_settings, should_stop):
+        seen.append((solve_settings.mode, set(problem.locked), set(problem.initial)))
+        return local.solve(problem, solve_settings, should_stop)
+
+    worker.process_next(session, solver)
+
+    ((mode, given_locked, given_initial),) = seen
+    assert (mode, given_locked) == (Mode.IMPROVE, locked)
+    assert given_initial == set(class_ids(session)) - locked
+    run = run_of(session, run_id)
+    assert run.status is GenerationStatus.DONE, run.error_message
+    final, version = versions(session)
+    assert spots(final) == before
+    made = spots(version)
+    assert {class_id: made[class_id] for class_id in locked} == {class_id: before[class_id] for class_id in locked}
+    assert (run.result["outcome"], run.result["hard_violations"]) == ("complete", 0)
+    assert run.result["score"] <= run.result["base"]["score"]
+
+
+def test_run_fails_when_the_base_version_is_deleted_before_it_starts(client, session, semester):
+    (final,) = versions(session)
+    copy = client.post(f"/api/schedule-versions/{final.id}/copy", json={}).json()
+    run_id = queued(client, semester, base_version_id=copy["id"])
+    assert client.delete(f"/api/schedule-versions/{copy['id']}").status_code == 204
+
+    assert worker.process_next(session, fake.solve) is True
+
+    run = run_of(session, run_id)
+    assert run.status is GenerationStatus.FAILED
+    assert run.error_message == "Polazna verzija više ne postoji. Pokrenite ponovo sa drugom verzijom."
+    assert len(versions(session)) == 1
+
+
+@pytest.mark.parametrize("solver", [fake.solve, local.solve])
+def test_locked_placements_in_conflict_fail_with_both_classes_named(client, session, semester, solver):
+    (final,) = versions(session)
+    first, second = lock(session, final, 2)
+    # Časovi dele grupu, pa u istom terminu ne mogu oba, svaki u svojoj učionici.
+    second.day, second.start_slot = first.day, first.start_slot
+    session.commit()
+    names = worker.class_names(session, [first.class_session_id, second.class_session_id])
+    run_id = queued(client, semester, base_version_id=final.id, max_steps=100)
+
+    worker.process_next(session, solver)
+
+    run = run_of(session, run_id)
+    assert run.status is GenerationStatus.FAILED
+    assert run.error_message == (
+        "Raspored ne može da se napravi. "
+        f"{names[second.class_session_id]}: Zaključani smeštaj se preklapa sa drugim zaključanim smeštajem: "
+        f"{names[first.class_session_id]}."
+    )
+    assert len(versions(session)) == 1
