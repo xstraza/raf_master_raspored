@@ -12,6 +12,7 @@ import sys
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, update
@@ -23,6 +24,7 @@ from app.constraints.evaluator import Evaluation, evaluate_schedule
 from app.db import SessionLocal, engine
 from app.generator import local
 from app.generator.contract import Mode, ShouldStop, Solution, Solver, SolveSettings, Status, Unplaced
+from app.generator.domain import LOCKED_OVERLAP
 from app.models import (
     Allocation,
     ClassSession,
@@ -32,8 +34,8 @@ from app.models import (
     ScheduleOrigin,
     ScheduleVersion,
 )
-from app.scheduling.loading import load_problem
-from app.scheduling.problem import Problem
+from app.scheduling.loading import load_placements, load_problem, spot_of
+from app.scheduling.problem import Problem, Spot
 
 log = logging.getLogger("app.worker")
 
@@ -45,6 +47,7 @@ HARD_VIOLATION = (
     "Ako su podaci menjani tokom generisanja, pokrenite ponovo."
 )
 UNSOLVABLE = "Raspored ne može da se napravi."
+BASE_GONE = "Polazna verzija više ne postoji. Pokrenite ponovo sa drugom verzijom."
 # Koliko časova poruka o nerešivom problemu navodi poimence.
 NAMED_IN_MESSAGE = 5
 
@@ -73,6 +76,29 @@ def solve_settings(stored: dict) -> SolveSettings:
         mode=Mode(stored.get("mode", Mode.SCRATCH.value)),
         max_steps=stored.get("max_steps"),
     )
+
+
+class BaseVersionGone(Exception):
+    """Polazna verzija je obrisana pre nego što je pokretanje došlo na red."""
+
+
+def with_base(session: Session, problem: Problem, run: GenerationRun, mode: Mode) -> tuple[Problem, dict[int, Spot]]:
+    """Problem sa zaključanim i polaznim smeštajima polazne verzije, i svi njeni smeštaji radi poređenja.
+
+    Zaključani smeštaji ostaju na mestu u oba režima. Ostali su polazni samo u režimu „doradi”.
+    Bez polazne verzije se raspoređuju svi časovi.
+    """
+    base_id = run.settings.get("base_version_id")
+    if base_id is None:
+        return problem, {}
+    base = session.get(ScheduleVersion, base_id)
+    if base is None or base.semester_id != run.semester_id:
+        raise BaseVersionGone
+    placements = [placement for placement in load_placements(session, base) if placement.class_session_id in problem.class_by_id]
+    locked = {placement.class_session_id: spot_of(placement) for placement in placements if placement.locked}
+    initial = {placement.class_session_id: spot_of(placement) for placement in placements if not placement.locked}
+    based = replace(problem, locked=locked, initial=initial if mode is Mode.IMPROVE else {})
+    return based, locked | initial
 
 
 def claim(session: Session) -> GenerationRun | None:
@@ -162,6 +188,37 @@ def named(session: Session, unplaced: list[Unplaced]) -> list[dict]:
     ]
 
 
+def overlapping_locked(problem: Problem, class_id: int) -> list[int]:
+    """Zaključani časovi koji su u isto vreme kad i dati, a dele nastavnika, grupu ili učionicu."""
+    cls, spot = problem.class_by_id[class_id], problem.locked[class_id]
+    found = []
+    for other_id, other_spot in sorted(problem.locked.items()):
+        other = problem.class_by_id[other_id]
+        apart = spot.start_slot + cls.duration <= other_spot.start_slot or other_spot.start_slot + other.duration <= spot.start_slot
+        if other_id == class_id or other_spot.day != spot.day or apart:
+            continue
+        same_room = other_spot.room_id == spot.room_id and not problem.room_by_id[spot.room_id].is_online
+        if same_room or other.teacher_id == cls.teacher_id or set(other.group_ids) & set(cls.group_ids):
+            found.append(other_id)
+    return found
+
+
+def explained(session: Session, problem: Problem, unplaced: list[Unplaced]) -> list[Unplaced]:
+    """Uz zaključani smeštaj u konfliktu navodi sa kojim se zaključanim časom preklapa."""
+    clashes = {
+        item.class_id: overlapping_locked(problem, item.class_id)
+        for item in unplaced
+        if item.reason == LOCKED_OVERLAP and item.class_id in problem.locked
+    }
+    names = class_names(session, [class_id for others in clashes.values() for class_id in others])
+    return [
+        Unplaced(item.class_id, f"{LOCKED_OVERLAP.rstrip('.')}: {'; '.join(names[other] for other in clashes[item.class_id])}")
+        if clashes.get(item.class_id)
+        else item
+        for item in unplaced
+    ]
+
+
 def unsolvable_message(unplaced: list[dict]) -> str:
     """Poruka koja navodi časove bez mogućeg mesta i razlog za svaki."""
     parts = [f"{item['name']}: {item['reason']}" for item in unplaced[:NAMED_IN_MESSAGE]]
@@ -171,6 +228,15 @@ def unsolvable_message(unplaced: list[dict]) -> str:
     return " ".join([UNSOLVABLE, *(part if part.endswith(".") else f"{part}." for part in parts)])
 
 
+def base_result(fresh: Problem, base: dict[int, Spot]) -> dict | None:
+    """Ocena polazne verzije istim podacima i težinama kojima se ocenjuje ishod, radi poređenja."""
+    if not base:
+        return None
+    known = {class_id: spot for class_id, spot in base.items() if class_id in fresh.class_by_id and spot.room_id in fresh.room_by_id}
+    evaluation = evaluate_schedule(fresh, known)
+    return {"placed": len(known), "score": evaluation.score, "hard_violations": evaluation.hard_violations}
+
+
 def data_changed(snapshot: Problem, fresh: Problem, solution: Solution) -> bool:
     """Da li ishod više ne odgovara podacima: časovi nisu isti ili učionica iz ishoda više ne postoji."""
     before = {cls.id: cls.duration for cls in snapshot.classes}
@@ -178,12 +244,16 @@ def data_changed(snapshot: Problem, fresh: Problem, solution: Solution) -> bool:
     return before != after or any(spot.room_id not in fresh.room_by_id for spot in solution.placements.values())
 
 
-def result_of(solution: Solution, unplaced: list[dict], evaluation: Evaluation) -> dict:
+def result_of(solution: Solution, unplaced: list[dict], evaluation: Evaluation, locked: int, base: dict | None) -> dict:
     """Ishod kakav se čuva uz pokretanje. Ocena je ona u trenutku upisa verzije."""
     rules = sorted(evaluation.by_rule(), key=lambda rule: rule.kind)
     return {
         "outcome": solution.status.value,
         "placed": len(solution.placements),
+        # Koliko smeštaja je ostalo zaključano na mestu iz polazne verzije.
+        "locked": locked,
+        # Polazna verzija, ocenjena kad i ishod. Nema je bez polazne verzije.
+        "base": base,
         "unplaced": unplaced,
         "score": evaluation.score,
         "hard_violations": evaluation.hard_violations,
@@ -192,7 +262,7 @@ def result_of(solution: Solution, unplaced: list[dict], evaluation: Evaluation) 
     }
 
 
-def finish(session: Session, run_id: int, snapshot: Problem, solution: Solution) -> None:
+def finish(session: Session, run_id: int, snapshot: Problem, solution: Solution, base: dict[int, Spot] | None = None) -> None:
     """Priprema upis ishoda, bez potvrde transakcije.
 
     Verzija i stanje „završeno” idu u istu transakciju, posle provere da pokretanje i dalje traje.
@@ -207,7 +277,7 @@ def finish(session: Session, run_id: int, snapshot: Problem, solution: Solution)
         run.error_message = message
         run.finished_at = func.now()
 
-    unplaced = named(session, solution.unplaced)
+    unplaced = named(session, explained(session, snapshot, solution.unplaced))
     if solution.status is Status.UNSOLVABLE:
         return failed(unsolvable_message(unplaced))
 
@@ -227,7 +297,14 @@ def finish(session: Session, run_id: int, snapshot: Problem, solution: Solution)
         created_by=run.requested_by,
     )
     version.placements = [
-        Placement(class_session_id=class_id, room_id=spot.room_id, day=spot.day, start_slot=spot.start_slot)
+        Placement(
+            class_session_id=class_id,
+            room_id=spot.room_id,
+            day=spot.day,
+            start_slot=spot.start_slot,
+            # Zaključavanja polazne verzije se prenose u novu.
+            locked=class_id in snapshot.locked,
+        )
         for class_id, spot in sorted(solution.placements.items())
     ]
     session.add(version)
@@ -236,7 +313,7 @@ def finish(session: Session, run_id: int, snapshot: Problem, solution: Solution)
     run.status = GenerationStatus.DONE
     run.finished_at = func.now()
     run.schedule_version = version
-    run.result = result_of(solution, unplaced, evaluation)
+    run.result = result_of(solution, unplaced, evaluation, len(snapshot.locked), base_result(fresh, base or {}))
     audit.record(
         session,
         "schedule_version",
@@ -264,10 +341,14 @@ def process_next(
 
     try:
         settings = solve_settings(run.settings)
-        snapshot = load_problem(session, run.semester)
+        snapshot, base = with_base(session, load_problem(session, run.semester), run, settings.mode)
         # Generator radi bez otvorene transakcije.
         session.commit()
         solution = solver(snapshot, settings, stop_watch(session, run_id, stopping, poll_seconds))
+    except BaseVersionGone:
+        session.rollback()
+        fail(session, run_id, BASE_GONE)
+        return True
     except Exception:
         log.exception("Pokretanje %s: greška u generatoru.", run_id)
         session.rollback()
@@ -281,7 +362,7 @@ def process_next(
     try:
         # Greška pri upisu poništava samo upis, pa pokretanje može da se označi kao neuspelo.
         with session.begin_nested():
-            finish(session, run_id, snapshot, solution)
+            finish(session, run_id, snapshot, solution, base)
         session.commit()
     except Exception:
         log.exception("Pokretanje %s: greška pri upisu ishoda.", run_id)

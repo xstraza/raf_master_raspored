@@ -169,6 +169,7 @@ Vremenski prozori učionica i grupa:
 - Pokretanje može da ima polaznu verziju i ima jedan od dva režima:
   - „ispočetka”: zaključani smeštaji polazne verzije ostaju na svom mestu, a svi ostali časovi se raspoređuju iznova. Bez polazne verzije se raspoređuju svi časovi;
   - „doradi”: generator kreće od smeštaja polazne verzije. Zaključani ostaju na svom mestu, a ostali se pomeraju samo kad to popravlja raspored.
+- Polazna verzija i režim se biraju pri pokretanju i čuvaju uz njega, zajedno sa nazivom verzije. Režim „doradi” traži polaznu verziju. Ako je polazna verzija obrisana pre nego što pokretanje dođe na red, pokretanje je neuspelo.
 - Ishod je uvek nova verzija rasporeda. Postojeće verzije se ne menjaju. Zaključavanja se prenose u novu verziju.
 - Pre pretrage se proverava da li svaki čas ima bar jedno moguće mesto. Čas bez mesta ili dva zaključana smeštaja u konfliktu odmah prekidaju pokretanje, sa porukom koja navodi čas i razlog.
 - Ishod nikad nema prekršeno tvrdo ograničenje. Časovi koji nisu mogli da stanu ostaju neraspoređeni, a uz svaki stoji šta ga je sprečilo. Verzija se i tada čuva kao nacrt, a administrator neraspoređene časove smešta ručno ili menja ograničenja i pokreće ponovo.
@@ -179,11 +180,11 @@ Vremenski prozori učionica i grupa:
 - Pokretanja čekaju u redu, i više njih za isti semestar. Radnik ih izvršava jedno po jedno, najstarije prvo. U redu čeka najviše 20 pokretanja.
 - Zahtev se odbija kad je semestar pokrenut i kad semestar nema časova ili učionica.
 - Prekid odmah upisuje stanje „prekinuto”, a radnik zaustavlja generator u roku od sekunde. Verzija i stanje „završeno” upisuju se zajedno, pa prekid koji stigne ranije ne ostavlja verziju.
-- Uz završeno pokretanje se čuva ishod: potpun ili delimičan, neraspoređeni časovi sa razlogom i ocena u trenutku upisa, zbirno i po pravilu.
+- Uz završeno pokretanje se čuva ishod: potpun ili delimičan, neraspoređeni časovi sa razlogom i ocena u trenutku upisa, zbirno i po pravilu. Uz polaznu verziju se čuvaju i broj smeštaja koji su ostali zaključani i ocena polazne verzije u istom trenutku, radi poređenja.
 - Radnik čita podatke semestra kad preuzme pokretanje i ne zaključava ih dok generator radi. Pre upisa proverava da časovi i učionice iz ishoda i dalje postoje. Ako ne, ili ako ishod prema trenutnim podacima krši tvrdo ograničenje, pokretanje je neuspelo i verzija se ne upisuje.
 - Greška u generatoru daje neuspelo pokretanje sa opštom porukom. Pokretanje koje je radnik ostavio u toku, jer je ugašen, označava se kao neuspelo i ne ponavlja se samo.
 - Zahtev, prekid i verzija koju je pokretanje napravilo upisuju se u evidenciju izmena.
-- Stranica „Generisanje” pokreće generisanje i prikazuje pokretanja semestra, najnovija prva: stanje, proteklo vreme prema ograničenju, seme i ishod. Završeno pokretanje vodi na svoju verziju i prikazuje kaznu po pravilu i neraspoređene časove sa razlogom. Dok neko pokretanje čeka ili traje, stranica se osvežava sama. Proteklo vreme se meri prema vremenu servera.
+- Stranica „Generisanje” pokreće generisanje, uz izbor polazne verzije i režima, i prikazuje pokretanja semestra, najnovija prva: stanje, proteklo vreme prema ograničenju, seme, polaznu verziju sa režimom i ishod. Stranica „Raspored” vodi na generisanje od izabrane verzije. Završeno pokretanje vodi na svoju verziju i prikazuje kaznu po pravilu i neraspoređene časove sa razlogom. Dok neko pokretanje čeka ili traje, stranica se osvežava sama. Proteklo vreme se meri prema vremenu servera.
 
 ### 4.6 Verzije rasporeda i ručna dorada
 

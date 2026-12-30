@@ -1,8 +1,10 @@
 import { useState } from "react";
+import { Link } from "react-router";
 
 import { api, type ScheduleVersion } from "../api";
 import { DeleteDialog, Field, FormDialog } from "../components";
 import { s } from "../strings";
+import { VERSION_PARAM } from "../versions";
 
 const t = s.schedule.versions;
 const NAME_LENGTH = 255;
@@ -58,6 +60,7 @@ export function VersionActions({
           {s.delete}
         </button>
       )}
+      {!started && <Link to={`/generisanje?${VERSION_PARAM}=${version.id}`}>{t.generate}</Link>}
 
       {action === "rename" && (
         <FormDialog

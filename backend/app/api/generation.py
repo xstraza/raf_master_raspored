@@ -2,7 +2,7 @@
 
 import random
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
@@ -11,8 +11,7 @@ from app.api.errors import Conflict, count, get_or_404
 from app.api.schemas import GenerationRunIn, GenerationRunOut, GenerationRunsOut
 from app.config import settings
 from app.db import get_session
-from app.generator.contract import Mode
-from app.models import Allocation, ClassSession, GenerationRun, GenerationStatus, Room, Semester
+from app.models import Allocation, ClassSession, GenerationRun, GenerationStatus, Room, ScheduleVersion, Semester
 
 router = APIRouter(tags=["generisanje"])
 
@@ -37,6 +36,11 @@ def request_generation(semester_id: int, data: GenerationRunIn, session: Session
         raise Conflict("Nema učionica u koje bi generator rasporedio časove.")
     if count(session, GenerationRun, GenerationRun.status == GenerationStatus.QUEUED) >= settings.generation_queue_limit:
         raise Conflict("Previše pokretanja već čeka. Sačekajte da se neko završi ili ga prekinite.")
+    base = None
+    if data.base_version_id is not None:
+        base = session.get(ScheduleVersion, data.base_version_id)
+        if base is None or base.semester_id != semester_id:
+            raise HTTPException(status_code=404, detail="Verzija rasporeda ne postoji.")
 
     run = GenerationRun(
         semester=semester,
@@ -45,13 +49,17 @@ def request_generation(semester_id: int, data: GenerationRunIn, session: Session
             "time_limit_seconds": data.time_limit_seconds,
             "seed": random.SystemRandom().randint(0, MAX_SEED) if data.seed is None else data.seed,
             "max_steps": data.max_steps,
-            "mode": Mode.SCRATCH.value,
-            "base_version_id": None,
+            "mode": data.mode,
+            "base_version_id": None if base is None else base.id,
+            # Naziv se čuva, da pokretanje ostane čitljivo i kad se verzija preimenuje ili obriše.
+            "base_version_name": None if base is None else base.name,
         },
     )
     session.add(run)
     session.flush()
     requested = {key: run.settings[key] for key in ("time_limit_seconds", "seed", "max_steps")}
+    if base is not None:
+        requested |= {"mode": data.mode, "base_version": base.name}
     audit.record(session, "generation_run", run.id, "request", requested, semester=semester)
     session.commit()
     return run

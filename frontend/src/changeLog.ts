@@ -52,6 +52,7 @@ function formatValue(key: string, value: unknown, context: LogContext, entity = 
   }
   if (typeof value === "string") {
     if (DATES.has(key)) return formatDate(value);
+    if (key === "mode" && value in s.generation.modes) return s.generation.modes[value as keyof typeof s.generation.modes];
     if (key === "status" && value in s.generation.statuses) return s.generation.statuses[value as keyof typeof s.generation.statuses];
     if (key === "title" && entity === "teacher" && value in s.teachers.titles) return s.teachers.titles[value as keyof typeof s.teachers.titles];
   }
