@@ -23,6 +23,12 @@ docker compose up --build
 
 Sve tri adrese su dostupne samo sa ovog računara. Migracije baze se primenjuju pri pokretanju bekenda. Izmene koda u `backend/` i `frontend/` učitavaju se bez ponovnog pokretanja.
 
+Uz njih se pokreće i radnik za generisanje rasporeda (`worker`), koji nema adresu. On izmene koda ne učitava sam, da ne bi prekinuo generisanje koje traje:
+
+```bash
+docker compose restart worker
+```
+
 ## Podaci
 
 Fajlovi sa stvarnim podacima sadrže lične podatke zaposlenih i ne čuvaju se u repozitorijumu. Direktorijum `data/` je u `.gitignore`. Za rad sa stvarnim podacima u njega treba staviti:
@@ -72,6 +78,12 @@ cd backend
 uv sync
 uv run pytest
 uv run uvicorn app.main:app --reload
+```
+
+Radnik za generisanje je poseban proces, u drugom terminalu:
+
+```bash
+uv run python -m app.worker
 ```
 
 Frontend traži Node 22 (vidi `frontend/.nvmrc`):

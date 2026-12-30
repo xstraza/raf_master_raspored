@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.constraints.time_window import DEFAULT_PRIORITY, NOTE_LENGTH, Cell
-from app.models import ClassType, ScheduleOrigin, ScheduleStatus, TeacherTitle, Term
+from app.models import ClassType, GenerationStatus, ScheduleOrigin, ScheduleStatus, TeacherTitle, Term
 
 
 class ApiModel(BaseModel):
@@ -596,3 +596,38 @@ class AvailabilityCopyOut(BaseModel):
     copied: int
     # Nastavnici koji su već uneti, pa nisu dirani.
     skipped: int
+
+
+class GenerationRunIn(BaseModel):
+    """Zahtev za generisanje. Sve je neobavezno."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # Posle ovoliko sekundi ishod je najbolji ispravan raspored koji je generator našao.
+    time_limit_seconds: int = Field(default=60, ge=10, le=600)
+    # Bez semena ga bira server.
+    seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    # Najveći broj koraka pretrage. Uz njega isti ulaz i isto seme daju isti raspored.
+    max_steps: int | None = Field(default=None, ge=1, le=100_000_000)
+
+
+class GenerationRunOut(ApiModel):
+    id: int
+    semester_id: int
+    status: GenerationStatus
+    # Vremensko ograničenje, seme, najveći broj koraka, režim i polazna verzija.
+    settings: dict
+    error_message: str | None
+    # Ishod završenog pokretanja: potpun ili delimičan, neraspoređeni časovi i ocena pri upisu.
+    result: dict | None
+    created_at: datetime.datetime
+    started_at: datetime.datetime | None
+    finished_at: datetime.datetime | None
+    # Verzija koju je pokretanje napravilo. Nema je ni kad je kasnije obrisana.
+    schedule_version: ScheduleVersionOut | None
+
+
+class GenerationRunsOut(BaseModel):
+    # Vreme servera, da proteklo vreme ne zavisi od sata korisnika.
+    now: datetime.datetime
+    runs: list[GenerationRunOut]

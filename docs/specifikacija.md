@@ -176,6 +176,13 @@ Vremenski prozori učionica i grupa:
 - Pokretanje može da se prekine. Prekinuto pokretanje ne pravi verziju.
 - Svako pokretanje ima seme slučajnosti, koje se čuva uz podešavanja. Isti ulaz i isto seme daju isti raspored kad je pokretanje ograničeno brojem koraka, a ne vremenom.
 - Dok pokretanje traje, korisnik vidi stanje i proteklo vreme prema ograničenju.
+- Pokretanja čekaju u redu, i više njih za isti semestar. Radnik ih izvršava jedno po jedno, najstarije prvo. U redu čeka najviše 20 pokretanja.
+- Zahtev se odbija kad je semestar pokrenut i kad semestar nema časova ili učionica.
+- Prekid odmah upisuje stanje „prekinuto”, a radnik zaustavlja generator u roku od sekunde. Verzija i stanje „završeno” upisuju se zajedno, pa prekid koji stigne ranije ne ostavlja verziju.
+- Uz završeno pokretanje se čuva ishod: potpun ili delimičan, neraspoređeni časovi sa razlogom i ocena u trenutku upisa, zbirno i po pravilu.
+- Radnik čita podatke semestra kad preuzme pokretanje i ne zaključava ih dok generator radi. Pre upisa proverava da časovi i učionice iz ishoda i dalje postoje. Ako ne, ili ako ishod prema trenutnim podacima krši tvrdo ograničenje, pokretanje je neuspelo i verzija se ne upisuje.
+- Greška u generatoru daje neuspelo pokretanje sa opštom porukom. Pokretanje koje je radnik ostavio u toku, jer je ugašen, označava se kao neuspelo i ne ponavlja se samo.
+- Zahtev, prekid i verzija koju je pokretanje napravilo upisuju se u evidenciju izmena.
 
 ### 4.6 Verzije rasporeda i ručna dorada
 
@@ -305,7 +312,7 @@ flowchart LR
 | Uvoz | Čitač formata pretvara fajl u zajednički međuoblik. Zajednički deo ga proverava i upisuje. |
 | Evaluator | Za dati raspored vraća spisak prekršenih ograničenja i ocenu. Koriste ga ručna dorada i ocenjivanje ishoda generisanja. |
 | Generator | Dodeljuje termine i učionice. Opisan je samo ugovorom u odeljku 8. |
-| Radnik za generisanje | Poseban proces koji preuzima zahteve iz tabele u bazi, zove generator i upisuje novu verziju. |
+| Radnik za generisanje | Poseban proces koji preuzima zahteve iz tabele u bazi, zove generator i upisuje novu verziju. Radi samo jedan: drži bravu u bazi, pa se drugi ne pokreće. |
 | Izvoz | Pravi PDF i Excel iz verzije rasporeda. |
 
 Evaluator je odvojen od generatora. Tako ista mera ocenjuje ručne izmene i ishod bilo kog generatora, i evaluator može da se napravi i testira pre nego što generator postoji.

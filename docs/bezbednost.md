@@ -30,7 +30,9 @@ Iz poslednjeg reda sledi pravilo: sistem se ne postavlja u okruženje dostupno s
 | API | FastAPI, SQLAlchemy, pydantic | Postoji. 24 zahteva nad podacima pod `/api`, uz `/api/health` i `/docs`. |
 | Baza | PostgreSQL 17 | Postoji. Migracije kroz Alembic. |
 | Uvoz | Komanda `python -m app.importing` | Postoji. Pokreće se na serveru, ne kroz API. |
-| Evaluator, generator, radnik, izvoz | | Planirano u specifikaciji. Nije napravljeno. |
+| Evaluator, generator | Python, bez pristupa mreži | Postoji. Generator prima i vraća obične podatke i nema pristup bazi. |
+| Radnik za generisanje | Komanda `python -m app.worker` | Postoji. Poseban proces, čita zahteve iz baze i upisuje novu verziju. Nema mrežni ulaz. |
+| Izvoz | | Planirano u specifikaciji (#20). Nije napravljeno. |
 | Prijava | Google, OpenID Connect | Planirano (#10). Jedina spoljna usluga. |
 | Automatske provere | GitHub Actions | Planirano ove nedelje (#3). |
 
@@ -69,6 +71,7 @@ Finansijskih podataka nema. Posle odluke o prijavi nema ni lozinki.
 | Čitanje: `GET /api/teachers`, `courses`, `rooms`, `study-programs`, `semesters`, `semesters/{id}/allocations`, `schedule`, `student-groups` | Svako | Tipovi parametara, pretraga kroz ORM |
 | Izmena matičnih podataka: `POST`, `PATCH`, `DELETE` nad nastavnicima, predmetima, programima, učionicama, grupama | Svako | pydantic šeme: tip, dužina, opseg, obrazac |
 | Pomeranje časa: `PATCH /api/placements/{id}` | Svako | Šema, pravila termina, zaključavanje verzije |
+| Generisanje: `POST /api/semesters/{id}/generation-runs`, `POST /api/generation-runs/{id}/cancel` | Svako | Šema sa opsezima, najviše 20 pokretanja u redu, vremensko ograničenje do 10 minuta |
 | `/api/health` | Svako | Nema ulaza |
 | `/docs`, `/redoc`, `/openapi.json` | Svako | Nema ulaza |
 | Uvoz iz komandne linije | Operater | Provera celog fajla pre upisa, sve ili ništa |
@@ -177,6 +180,7 @@ Ocene važe za ciljno okruženje. Kolona „Danas ublažava” kaže zašto rizi
 | R16 | A09 | Da | `PATCH /api/placements/{id}`, svi ostali zahtevi | Izmena se ne može pripisati osobi. Ručna pomeranja se beleže bez korisnika, a izmene matičnih podataka nikako. Prijave i odbijeni pristupi se ne beleže. | Evidencija izmena sa korisnikom, plus bezbednosni događaji, bez tajni u zapisima. | Srednji | #21 |
 | R17 | A10 | Delimično | Svi zahtevi koji primaju telo | Prevelik zahtev zauzme memoriju servera. Veličina nije ograničena. | Ograničenje veličine zahteva na posredniku i u aplikaciji. | Srednji | #59 |
 | R18 | A10 | Delimično | Unos sa jedinstvenim poljem, na primer `POST /api/teachers` | Dva istovremena zahteva prođu proveru jedinstvenosti, pa baza odbije drugi i korisnik dobije 500. | Središnja obrada grešaka: sukob u bazi postaje 409, ostalo opšta poruka. | Nizak | #59 |
+| R19 | A06 | Da | `POST /api/semesters/{id}/generation-runs` | Mnogo zahteva za generisanje zauzme radnika i procesor na duže vreme, pa generisanje nije dostupno onome kome treba. | Jedno pokretanje u jednom trenutku, najviše 20 u redu, vremensko ograničenje do 10 minuta, prekid. | Nizak | #17 |
 
 ### Obrazloženje ocena
 
@@ -200,6 +204,7 @@ Ocene važe za ciljno okruženje. Kolona „Danas ublažava” kaže zašto rizi
 | R16 | Srednji: incident se ne može istražiti ni izmena poništiti sa sigurnošću. | Srednja: čim više ljudi radi u sistemu. | Jedan korisnik. |
 | R17 | Srednji: nedostupnost. | Srednja posle prijave: zahtev sa telom sme da pošalje samo administrator. | Sistem nije na mreži. |
 | R18 | Nizak: odgovor je opšta poruka bez detalja, a transakcija se poništava. | Niska: traži dva istovremena unosa istog podatka. | FastAPI ne ispisuje detalje greške korisniku. |
+| R19 | Nizak: generisanje kasni, a ostatak sistema radi, jer je radnik poseban proces. | Srednja posle prijave: zahtev sme da pošalje samo administrator. | Sistem nije na mreži. |
 
 ### Relevantnost po kategoriji
 
@@ -258,6 +263,7 @@ Svaki korak je zadatak na tabli sa svojom granom i zahtevom za merge. Uz svaki k
 | R12, delimično | Broj zahteva jednog klijenta za prikaz rasporeda je ograničen: 120 u minutu, preko toga 429 sa `Retry-After`. Ograničenje je zavisnost koja se dodaje na bilo koji zahtev, pa ga prijava (#10) i prikaz za čitaoce (#28) samo uključuju. Brojač je u memoriji jednog procesa, a klijent je adresa sa koje zahtev stiže. Otvoreno: ograničenje na prijavi (#10) i prava adresa klijenta iza posrednika (#58). | `backend/app/limits.py`, `backend/app/api/semesters.py`, `backend/app/config.py` | Četvrti zahtev preko granice od tri dobija 429, a ostali zahtevi prolaze. Granica se broji po klijentu i po nameni i skida se kad prozor istekne. Na pokrenutom serveru 120 zahteva prolazi, a sledećih 5 dobija 429. Provereno 24. 12. 2026. (#59) |
 | R17, delimično | Telo zahteva veće od 1 MiB odbija se sa 413. Najavljena veličina se proverava pre čitanja, a telo bez najave se broji dok stiže i prekida na granici. Otvoreno: ista granica na posredniku (#58). | `backend/app/limits.py`, `backend/app/main.py`, `backend/app/config.py` | Zahtev od 2 MB dobija 413 i ništa ne upisuje, a zahtev tačno na granici prolazi. Telo bez najave se prekida posle prvog dela preko granice. Na pokrenutom serveru 413 vraćaju i najavljeno i telo poslato u delovima. Provereno 24. 12. 2026. (#59) |
 | R18 | Greške se obrađuju na jednom mestu. Sukob jedinstvenosti koji prođe proveru vraća 409, nedostupna baza 503 sa `Retry-After`, a svaka druga neočekivana greška 500 sa opštom porukom. Detalji idu u zapis servera, ne u odgovor. | `backend/app/api/errors.py`, `backend/app/main.py` | Dupli unos nastavnika i učionice sa isključenom proverom vraća 409 i ne upisuje ništa. Nedostupna baza vraća 503 na pet različitih zahteva. Neočekivana greška vraća 500 bez svoje poruke, a poruka je u zapisu servera. Neispravan zahtev vraća 422. Provereno 24. 12. 2026. (#59) |
+| R19 | Radnik izvršava jedno pokretanje u jednom trenutku, a drugi radnik se ne pokreće dok prvi drži bravu u bazi. U redu čeka najviše 20 pokretanja, a sledeći zahtev dobija 409. Vremensko ograničenje je od 10 sekundi do 10 minuta. Pokretanje može da se prekine, a prekinuto ne ostavlja verziju. Greška u generatoru vraća opštu poruku, a detalji idu u zapis servera. | `backend/app/api/generation.py`, `backend/app/worker.py`, `backend/app/config.py`, `docker-compose.yml` | Zahtev preko granice reda dobija 409, a vreme van opsega 422. Greška generatora ne stiže u odgovor. Na pokrenutom radniku: drugi radnik se gasi sa porukom, prekid zaustavlja generator u roku od sekunde, a posle nasilnog gašenja radnika pokretanje je pri sledećem startu označeno kao neuspelo. Provereno 30. 12. 2026. (#17) |
 
 ### Izuzeci u proveri zavisnosti
 
