@@ -37,7 +37,7 @@ export const s = {
   generation: {
     title: "Generisanje rasporeda",
     hint: "Generator pravi nov nacrt rasporeda za semestar i ne menja postojeće verzije. Pokretanja se izvršavaju jedno po jedno, redom kojim su zatražena.",
-    started: "Semestar je pokrenut, pa se za njega više ne generiše raspored.",
+    started: "Semestar je pokrenut. Generisanje i dalje pravi nacrte, ali nacrt ne može da postane konačna verzija dok se pokretanje semestra ne poništi.",
     limit: "Vremensko ograničenje",
     minutes: "min",
     seconds: "s",

@@ -178,7 +178,7 @@ Vremenski prozori učionica i grupa:
 - Svako pokretanje ima seme slučajnosti, koje se čuva uz podešavanja. Isti ulaz i isto seme daju isti raspored kad je pokretanje ograničeno brojem koraka, a ne vremenom.
 - Dok pokretanje traje, korisnik vidi stanje i proteklo vreme prema ograničenju.
 - Pokretanja čekaju u redu, i više njih za isti semestar. Radnik ih izvršava jedno po jedno, najstarije prvo. U redu čeka najviše 20 pokretanja.
-- Zahtev se odbija kad je semestar pokrenut i kad semestar nema časova ili učionica.
+- Zahtev se odbija kad semestar nema časova ili učionica. Generiše se i za pokrenut semestar: ishod je nacrt, a konačna verzija pokrenutog semestra se ne menja (odeljak 4.7).
 - Zahtev se odbija i dok provera izvodljivosti dostupnosti ima grešku za nekog nastavnika. Poruka navodi nastavnike, a stranica „Generisanje” to prikazuje pre pokretanja, sa vezom ka dostupnosti. Upozorenja provere ne sprečavaju generisanje. Sukobe preko više nastavnika prijavljuje generator.
 - Prekid odmah upisuje stanje „prekinuto”, a radnik zaustavlja generator u roku od sekunde. Verzija i stanje „završeno” upisuju se zajedno, pa prekid koji stigne ranije ne ostavlja verziju.
 - Uz završeno pokretanje se čuva ishod: potpun ili delimičan, neraspoređeni časovi sa razlogom i ocena u trenutku upisa, zbirno i po pravilu. Uz polaznu verziju se čuvaju i broj smeštaja koji su ostali zaključani i ocena polazne verzije u istom trenutku, radi poređenja.
