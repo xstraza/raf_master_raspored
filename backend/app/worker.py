@@ -20,7 +20,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
 from app import audit
-from app.constraints.evaluator import Evaluation, evaluate_schedule
+from app.constraints.evaluator import Evaluation, evaluate_schedule, soft_kinds
 from app.db import SessionLocal, engine
 from app.generator import local
 from app.generator.contract import Mode, ShouldStop, Solution, Solver, SolveSettings, Status, Unplaced
@@ -244,9 +244,14 @@ def data_changed(snapshot: Problem, fresh: Problem, solution: Solution) -> bool:
     return before != after or any(spot.room_id not in fresh.room_by_id for spot in solution.placements.values())
 
 
-def result_of(solution: Solution, unplaced: list[dict], evaluation: Evaluation, locked: int, base: dict | None) -> dict:
+def result_of(
+    problem: Problem, solution: Solution, unplaced: list[dict], evaluation: Evaluation, locked: int, base: dict | None
+) -> dict:
     """Ishod kakav se čuva uz pokretanje. Ocena je ona u trenutku upisa verzije."""
-    rules = sorted(evaluation.by_rule(), key=lambda rule: rule.kind)
+    # Meko pravilo koje raspored ne krši stoji u ishodu sa nulom.
+    rules = {kind: {"penalty": 0, "units": 0} for kind in sorted(soft_kinds(problem))}
+    for rule in sorted(evaluation.by_rule(), key=lambda rule: rule.kind):
+        rules[rule.kind] = {"penalty": rule.penalty, "units": rule.units}
     return {
         "outcome": solution.status.value,
         "placed": len(solution.placements),
@@ -258,7 +263,7 @@ def result_of(solution: Solution, unplaced: list[dict], evaluation: Evaluation, 
         "score": evaluation.score,
         "hard_violations": evaluation.hard_violations,
         # Po vrsti prekršaja: zbir kazne i broj jedinica koje pravilo broji.
-        "rules": {rule.kind: {"penalty": rule.penalty, "units": rule.units} for rule in rules},
+        "rules": rules,
     }
 
 
@@ -313,7 +318,7 @@ def finish(session: Session, run_id: int, snapshot: Problem, solution: Solution,
     run.status = GenerationStatus.DONE
     run.finished_at = func.now()
     run.schedule_version = version
-    run.result = result_of(solution, unplaced, evaluation, len(snapshot.locked), base_result(fresh, base or {}))
+    run.result = result_of(fresh, solution, unplaced, evaluation, len(snapshot.locked), base_result(fresh, base or {}))
     audit.record(
         session,
         "schedule_version",

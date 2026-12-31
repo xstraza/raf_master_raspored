@@ -55,6 +55,19 @@ class Evaluation:
         return sum(1 for violation in self.violations if violation.is_hard)
 
 
+def soft_kinds(problem: Problem) -> set[str]:
+    """Vrste prekršaja koje meka pravila u problemu broje, i kad raspored nijedno ne krši."""
+    kinds: set[str] = set()
+    for constraint in problem.constraints:
+        if constraint.is_hard or constraint.type not in TYPES:
+            continue
+        reasons = TYPES[constraint.type].reasons
+        # Vremenski prozor broji samo svoju vrstu, a ostala pravila sve svoje vrste.
+        own = constraint.parameters.get("kind")
+        kinds.update([own] if own in reasons else reasons)
+    return kinds
+
+
 def evaluate_schedule(
     problem: Problem, schedule: Schedule, placement_ids: Mapping[int, int] | None = None
 ) -> Evaluation:
