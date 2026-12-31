@@ -272,6 +272,17 @@ def test_complete_outcome_is_written_as_a_new_draft(client, session, semester):
     result = run.result
     assert (result["outcome"], result["placed"], result["unplaced"], result["hard_violations"]) == ("complete", 6, [], 0)
     assert result["score"] == sum(rule["penalty"] for rule in result["rules"].values())
+    # Pravilo koje raspored ne krši stoji u ishodu sa nulom.
+    assert result["rules"]["teacher_gap"] == {"units": 0, "penalty": 0}
+    assert set(result["rules"]) == {
+        "teacher_gap",
+        "group_gap",
+        "teaching_day",
+        "daily_limit",
+        "exercise_before_lecture",
+        "early_slot",
+        "late_slot",
+    }
     evaluation = client.get(f"/api/schedule-versions/{version.id}/evaluation").json()
     assert (evaluation["score"], evaluation["hard_violations"]) == (result["score"], 0)
 
